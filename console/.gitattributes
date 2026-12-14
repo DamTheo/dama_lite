@@ -1,0 +1,10 @@
+*.rs text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.py text eol=lf
+*.timer text eol=lf
+*.service text eol=lf
+*.md text eol=lf
+*.png binary

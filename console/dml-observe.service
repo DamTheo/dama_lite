@@ -1,0 +1,9 @@
+[Unit]
+Description=DAMA Lite - relevé de disponibilité sans commande
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=10
+ExecStart=%h/.local/lib/dama-lite/dml-observe sample %h/.local/state/dama-lite/availability.csv

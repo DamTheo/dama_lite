@@ -1,0 +1,10 @@
+[Unit]
+Description=DAMA Lite - historique de disponibilité
+
+[Timer]
+OnActiveSec=5s
+OnUnitInactiveSec=60s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,127 @@
+# DAMA‑Lite • Console 0.3.0-console.2
+
+Le 14 décembre 2026, l’agent KYROS a installé le paquet applicatif `0.3.0-console.1` puis le paquet d’interface `0.3.0-console.2` sur un Raspberry Pi 4. Le serveur a démarré, les huit caméras sont remontées dans KYROS Admin et le kiosque a chargé les deux ressources de la nouvelle interface. Cette livraison est une révision de maintenance. La qualification de 168 h reste ouverte.
+
+| Accueil de l’instrument | Vue des caméras |
+| --- | --- |
+| ![Accueil sur le Pi](images/accueil.png) | ![Grille sur le Pi](images/cameras.png) |
+
+Les deux captures proviennent de l’écran physique de 800 × 480. La grille a été capturée lors de la première installation. La seconde révision a modifié les animations de l’accueil.
+
+## Utilisation
+
+Un appui sur le visage affiche la grille. Les onglets donnent accès aux analyses et à l’historique récent. Le visage revient après 90 secondes d’inactivité sur les écrans de consultation. Une saisie, une préparation ou un dialogue en cours suspend ce retour. Le bouton représentant un visage permet aussi de revenir à l’accueil. Les alertes restent indépendantes du visage.
+
+La grille présente le nom et le temps écoulé de chaque dossier actif. Le point vert indique un emplacement disponible, le jaune une activité, le rose un chargement, le rouge un défaut et le gris un emplacement désactivé ou hors ligne. Les commandes et les écrans métier restent ceux de la version de référence.
+
+## Périmètre et architecture
+
+| Fonction | Avant | Livraison |
+| --- | --- | --- |
+| Accueil | Visage et caméras juxtaposés | Visage plein écran, grille tactile et onglets. Mouvements ponctuels sans animation permanente du grand conteneur. |
+| Transfert | File SQLite et confirmation HTTP | Même file. Vérification du nom, du parent, de la taille, du contenu et de la version distante avant acquittement. |
+| Reprise | Une nouvelle tentative pouvait réécrire le même fichier | Recherche de la copie, comparaison binaire, réutilisation si identique. Une photo différente reste en attente. Les révisions de rapports exigent la version distante attendue. |
+| Démarrage | Un démarrage long pouvait laisser la page de secours à l’écran | Deux réponses valides consécutives du service local déclenchent le retour. Toute intervention sur la page de secours conserve le contrôle manuel. |
+| Suivi | État ponctuel | Échantillon de disponibilité, mémoire du serveur, température CPU et identifiant d’exécution toutes les minutes. |
+
+`receipt.rs` compare le flux local à une relecture distante par blocs de 64 Kio. Le processus Rust ne reçoit aucun identifiant réseau. Le serveur Python existant possède toujours le jeton et la file. Il ne valide le transfert qu’après la comparaison et la vérification de la version distante. Une erreur laisse le fichier local dans la file. La relecture représente un téléchargement supplémentaire de la taille de chaque fichier vérifié. Aucun gain de débit réseau n’est revendiqué.
+
+`observe.rs` fonctionne avec un minuteur utilisateur et ne commande aucun service. Un changement d’exécution, une réponse de santé invalide, une horloge qui recule ou un intervalle supérieur à 150 secondes rompent la continuité. Le journal est local, sans nom de dossier ni information patient, avec rotation à 4 Mio. Ce suivi échantillonné ne détecte pas nécessairement une indisponibilité très brève entre deux relevés.
+
+Le cœur applicatif, les pilotes, le planificateur et les écrans métier restent ceux de l’installation d’origine. Ce dépôt décrit le changement de maintenance. La révision Git historique de la machine diffère du paquet déployé. L’agent de maintenance et son empreinte donnent la version effective. Le registre de supervision peut encore afficher le numéro Git historique.
+
+## Mesures au repos
+
+Mesures sur le même Pi, sans activité ni transfert. Une fenêtre initiale de 30 s, puis trois fenêtres de 30 s par révision après stabilisation. La colonne finale indique la médiane des trois mesures. Les temps HTTP correspondent à 25 appels locaux par chemin et par fenêtre. Ils n’incluent pas le rendu tactile.
+
+| Indicateur | Version initiale | Console 1 | Console 2 |
+| --- | ---: | ---: | ---: |
+| CPU global | 13,9 % | 14,1 % | 6,1 % |
+| CPU Chromium, équivalent d’un cœur | 39,08 % | 37,81 % | 8,98 % |
+| Somme RSS Chromium | 1 293,5 Mio | 1 249,3 Mio | 1 247,5 Mio |
+| Somme RSS Python | 511,8 Mio | 384,9 Mio | 385,0 Mio |
+| Médiane HTTP accueil | 2,919 ms | 2,927 ms | 2,728 ms |
+| Médiane HTTP état | 5,175 ms | 5,289 ms | 4,764 ms |
+| 95e centile HTTP état | 8,185 ms | 8,763 ms | 5,583 ms |
+
+Les trois charges globales finales sont 6,1 %, 5,4 % et 6,3 %. Les mesures des processus somment la RSS et comptent certaines pages partagées plusieurs fois. L’installation initiale tournait depuis dix jours. La nouvelle avait redémarré récemment. On ne peut pas attribuer la différence de mémoire à Rust. Le principal changement entre les deux consoles concerne la fréquence des animations. Le premier démarrage avec copie de la version de secours a demandé environ 83 s jusqu’à l’état actif du service. Ce chiffre inclut l’installation et ne représente pas un démarrage ordinaire.
+
+Les relevés bruts anonymes sont dans [mesures.json](mesures.json). `bench.py before` et `bench.py after` utilisent le même protocole. Les relevés sur la page de secours et pendant le chargement sont exclus.
+
+## Vérifications
+
+| Environnement | Résultat et limites |
+| --- | --- |
+| Pi 4 | 4 tests Rust de comparaison et 1 de continuité. 8 tests du transport avec serveur simulé et 11 tests de non-régression existants. |
+| SharePoint réel | Un PNG de contrôle de 68 octets a été envoyé et relu. Deuxième envoi reconnu, un seul objet. Sur le paquet retenu, 2,42 s puis 1,78 s. Dossier temporaire retiré. |
+| KYROS Admin | Agent signé, identité et état vérifiés sur le réseau de maintenance. Supervision à nouveau actualisée après redémarrage. Déploiement direct par l’agent, sans création d’une commande dans le portail. |
+| KYROS clinique | 7 tests de liaison sur la copie locale du client et 8 sur la copie Admin. Relais local disponible. Le serveur distant était injoignable. Aucune validation clinique de bout en bout. |
+| Mise à jour | Pour chacun des deux paquets, contrôles du paquet, blocage, restauration, installation et conservation des données réussis dans la recette isolée de l’agent. Installation réelle réussie. |
+| Indisponibilité | Le garde installé a différé la demande avec trois tâches fictives, dont une longue, puis avec la file non vide. Une seule demande simulée après libération. Aucune attente réelle de 24 h. |
+| Écran | Essais tactiles simulés, 8 × 3 dossiers fictifs, historique, alarmes, temporisation et rechargement. Retour du secours, ouverture de la grille et retour automatique observés sur le Pi. Cinq scénarios de reprise simulés. |
+
+Aucun essai de charge avec 24 dossiers physiques, aucune acquisition en laboratoire et aucune comparaison de résultats biologiques pendant cette livraison. Le nombre d’IND, la couverture et les performances diagnostiques ne sont pas établis. Les seuils, la durée d’incubation, les protections thermiques et le contenu des rapports sont inchangés.
+
+## Compilation et installation
+
+Le projet historique sur la branche principale ne suffit pas à reconstruire l’installation. Le répertoire privé de travail doit contenir le dossier `ui/dist` et le fichier `backend/dama_lite/sharepoint.py` de la version **0.2.0-rapports.3**. Les deux assembleurs refusent une autre empreinte du code d’entrée. L’adaptation du fichier JavaScript compilé est limitée à cette version. Il faut retrouver la source complète correspondante avant de changer de base. Le dépôt ne contient aucun paquet de production, jeton, secret ou fichier de mesures patient.
+
+Le Pi utilisait Debian 12 arm64, rustc 1.63.0, édition 2021 sans dépendance Cargo, Python 3.11.2, requests 2.28.1 et psutil 5.9.4. Le poste de construction utilisait Node 24.17.0, Python 3.12 et playwright-core 1.66.0 avec Chrome. Les versions indiquées décrivent les essais.
+
+Depuis ce répertoire, compiler et vérifier les exécutables sur la cible ARM64.
+
+```sh
+rustc --edition 2021 --test receipt.rs -o receipt-test
+./receipt-test
+rustc --edition 2021 --test observe.rs -o observe-test
+./observe-test
+rustc --edition 2021 -C opt-level=2 -C strip=symbols receipt.rs -o dml-receipt-v1
+rustc --edition 2021 -C opt-level=2 -C strip=symbols observe.rs -o dml-observe
+sha256sum dml-receipt-v1
+```
+
+Conserver une sauvegarde privée et vérifiée des deux bases SQLite, de l’application, des configurations, des données en attente, des unités et des programmes de maintenance. Installer l’exécutable de vérification avant d’activer le paquet qui référence son empreinte. Les deux exécutables sont hors du format de distribution applicatif actuel. Ne pas remplacer un exécutable déjà référencé par un autre paquet en service.
+
+```sh
+install -d -m 700 ~/.local/lib/dama-lite ~/.local/state/dama-lite
+install -m 755 dml-receipt-v1 dml-observe ~/.local/lib/dama-lite/
+mkdir -p ~/.config/systemd/user
+install -m 644 dml-observe.service dml-observe.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now dml-observe.timer
+~/.local/lib/dama-lite/dml-observe report ~/.local/state/dama-lite/availability.csv
+```
+
+Construire avec une copie de la référence et l’empreinte réelle de l’exécutable ARM64. Les essais du navigateur utilisent des réponses locales simulées. Les fichiers d’entrée et les archives de travail restent privés.
+
+```sh
+node assemble.mjs work/ui/dist work/dist
+python3 assemble.py work "$RECEIPT_SHA256"
+python3 assemble.py work "$RECEIPT_SHA256" --ui-only
+cp kiosk-test.cjs work/
+(cd work && npm install --ignore-scripts --no-audit --no-fund playwright-core@1.66.0 && node kiosk-test.cjs)
+```
+
+`release.zip` contient les modifications Python et l’interface courante. `console.zip` ne contient que l’interface et suppose la présence du transport déjà installé. Le paquet applicatif initial a été construit avec l’animation de la révision 1. Une reconstruction combinée avec l’interface finale doit recevoir un nouveau numéro de version et sa propre qualification.
+
+Pour la page de secours, placer des copies de `dama-lite-recovery.py` et `dama-lite-recovery.html` dans `work`. Exécuter `python3 recovery.py work`, puis `node test-recovery.cjs work/ready.html`. Installer les deux fichiers générés sous leurs noms d’origine dans `/usr/local/libexec` avec propriétaire root et mode 0644. Redémarrer uniquement `dama-lite-recovery.service` et vérifier les routes locales de disponibilité. Restaurer les deux fichiers précédents en cas d’échec.
+
+Lancer `test_receipt.py` avec le répertoire backend candidat dans PYTHONPATH. Sur un instrument équipé de l’agent KYROS, `python3 test_maintenance.py` teste le garde sur une base temporaire en remplaçant les commandes système par un enregistreur.
+
+Signer sur le poste de distribution habilité. Le dernier argument est réservé à un paquet applicatif.
+
+```sh
+node manifest.mjs work/release.zip "$VERSION" "$KEY_ID" "$KEY_FILE" "$BASE_VERSION"
+node manifest.mjs work/console.zip "$UI_VERSION" "$KEY_ID" "$KEY_FILE"
+```
+
+Vérifier l’identité de l’instrument, la version de base et l’absence de commande concurrente. Utiliser la qualification de l’agent KYROS, puis la distribution signée après les cinq contrôles réussis. Une installation applicative nécessite un redémarrage autorisé par le garde local. Après une perte de liaison pendant le redémarrage, relire la version, l’empreinte, la file et l’état du service avant toute nouvelle demande. Pour un paquet d’interface, recharger le kiosque hors intervention après contrôle de la nouvelle version. Une signature seule ne vaut pas validation.
+
+## Restauration
+
+L’agent conserve l’ancienne interface et une copie de bascule pour l’application. Un échec du contrôle au démarrage doit ramener la version précédente. Cette voie a été éprouvée en recette isolée. Après validation, privilégier la redistribution signée des fichiers antérieurs sous un nouveau numéro, en conservant la base et la file actuelles. La restauration d’une ancienne base risque de perdre les enregistrements intervenus depuis sa sauvegarde. Réserver la restauration intégrale au cas de reprise contrôlée, hors activité, après rapprochement des écritures récentes. Le secours et les exécutables de maintenance possèdent une sauvegarde distincte du paquet applicatif.
+
+## Historique
+
+- **0.3.0-console.1** — Accueil, navigation, contrôle Rust des transferts et reprise. Empreinte du paquet installé `af9ff3a84f9c0f68ae481f2b300d913301aadd65965bd39fb31a874160803f62`.
+- **0.3.0-console.2** — Animation ponctuelle et clignement synchronisé. Empreinte du paquet d’interface installé `b0e4651e34cbd3fe5b6732fe67983c73f9fe36725db69bbc1dd49c9e543f0489`.
