@@ -2,25 +2,51 @@
   const FACE_MS = 15 * 60 * 1000;
   const SLEEP_MS = 4 * 60 * 60 * 1000;
 
-  function displayIdle(status, online, busy) {
-    if (!online || busy || status?.power !== "on" || status.shutdown_confirmation_required ||
-        !status.sharepoint_configured || status.pending_uploads !== 0 ||
-        status.sync_problem_camera_slots?.length || status.kit_preparations?.length ||
-        status.temperature_alerts?.length || status.thermal?.fault || status.thermal?.cpu_warning ||
-        status.thermal?.cooldown_active || status.heat_test?.request_pending ||
-        status.heat_test?.transition_error || status.heat_test?.phase === "failed") return false;
-    return Array.isArray(status.tests) && status.tests.every(t=>!["running","starting","stopping"].includes(t.state)) &&
-      !!status.cameras?.length && status.cameras.every(c=>!c.active_test &&
-        (!c.configured || (c.connected && c.health==="available")));
+  // Read-only presentation. Never infer a change from a button press or elapsed time.
+  function thermalDisplay(status, online) {
+    const t=status?.thermal, h=status?.heat_test;
+    if (!online || !status) return {caption:"INDISPONIBLE"};
+    if (t?.fault || h?.transition_error || h?.phase==="failed")
+      return {caption:"DÉFAUT"};
+    if (h?.active && h.last_record?.fault)
+      return {caption:"DÉFAUT",notice:"Défaut signalé par le contrôleur"};
+    if (t?.cooldown_active) return {caption:"REFROIDISSEMENT"};
+    if (h?.request_pending || h?.pending_action)
+      return {caption:h.pending_action==="STOP"?"ARRÊT EN COURS":"EN ATTENTE"};
+    if (h?.active && (h.gateway_ready===false || h.last_record?.sample_fresh!==true))
+      return {caption:"NON CONFIRMÉ",notice:"Sonde · mesure indisponible ou périmée"};
+    if (typeof h?.active!=="boolean" || t?.heating_enabled!==h.active)
+      return {caption:"NON CONFIRMÉ",notice:"Chauffe · état non confirmé"};
+    return h.active ? {caption:"CHAUFFE ON",label:"Chauffe active",enabled:true} :
+      {caption:"CHAUFFE OFF",label:"Chauffe coupée",enabled:false};
+  }
+
+  function screenState(status, online, busy) {
+    const heat=thermalDisplay(status,online);
+    const cameras=status?.cameras, tests=status?.tests;
+    const known=Array.isArray(cameras) && cameras.length>0 && Array.isArray(tests);
+    const cameraBusy=known && cameras.some(c=>c.active_test || c.health==="running" || c.health==="loading");
+    const recording=cameraBusy || (known && tests.some(t=>["running","starting","stopping"].includes(t.state)));
+    const warning=!online || !known || !!heat.notice || status.thermal?.fault || status.thermal?.cpu_warning ||
+      status.heat_test?.transition_error || status.heat_test?.phase==="failed" ||
+      status.temperature_alerts?.length || status.sync_problem_camera_slots?.length ||
+      !status.sharepoint_configured || cameras.some(c=>c.health==="fault" || (c.configured && !c.connected));
+    const mood=warning?"alert":recording?"busy":"ready";
+    const idle=!warning && !busy && !recording && typeof heat.enabled==="boolean" &&
+      status.power==="on" && !status.shutdown_confirmation_required &&
+      status.pending_uploads===0 && Array.isArray(status.kit_preparations) && !status.kit_preparations.length &&
+      tests.every(t=>t.state==="stopped" || (["interrupted","fault"].includes(t.state) && t.acknowledged)) &&
+      cameras.every(c=>!c.active_test && (c.configured===false || (c.connected && c.health==="available")));
+    return {heat,mood,idle};
   }
 
   function useConsole(screen, busy, navigate, status, online, preserve, interrupt) {
     const [stage, show] = React.useState("boot");
     const [history, setHistory] = React.useState(false);
     const safe = screen==="home" || screen==="tests";
-    const clock = React.useRef({last:performance.now(), quiet:null, reset:null});
+    const clock = React.useRef({last:performance.now(), quiet:null, reset:null, observed:null});
     const latest = React.useRef(null);
-    const idle = displayIdle(status, online, busy);
+    const {heat,mood,idle} = screenState(status,online,busy);
     const deep = stage==="deep" && idle;
     const resting = !interrupt && (stage==="face" || stage==="deep" ||
       (stage==="boot" && !preserve && !status?.kit_preparations?.length && !status?.ui_selected_camera));
@@ -28,6 +54,8 @@
     React.useLayoutEffect(()=>{
       latest.current = {screen, busy, preserve, interrupt};
       const time = clock.current;
+      const newReading = status!==time.observed;
+      time.observed=status;
       if (!idle) {
         time.quiet = null;
         if (stage==="deep") show("face");
@@ -36,7 +64,7 @@
         if (time.quiet===null) time.quiet=now;
         // Enter the second stage only on an up-to-date, successful status poll.
         // In particular, never infer an idle machine from a silent connection.
-        if (resting && !deep && now-Math.max(time.last,time.quiet)>=SLEEP_MS)
+        if (newReading && resting && !deep && now-Math.max(time.last,time.quiet)>=SLEEP_MS)
           show("deep");
       }
       if (stage==="boot" && !resting) show("open");
@@ -94,7 +122,7 @@
     },[screen,safe]);
 
     return {
-      resting, deep, history, safe,
+      resting, deep, history, safe, heat, mood,
       wake(event) {
         event?.stopPropagation();
         clock.current.reset?.();

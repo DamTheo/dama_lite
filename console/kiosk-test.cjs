@@ -8,7 +8,7 @@ const review=process.argv.includes("--review");
 const idle=process.argv.includes("--idle");
 let offline=false;
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
-  heat_test:{active:true,phase:"active"},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
+  heat_test:{active:true,phase:"active",last_record:{sample_fresh:true}},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
   mapping_verified:true,health:"available",connected:true,led:"available",active_test:null})),tests:[],
   temperature_alerts:[],sharepoint_configured:true,pending_uploads:0,kit_preparations:[],sync_problem_camera_slots:[]};
 (async()=>{

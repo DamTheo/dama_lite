@@ -1,4 +1,4 @@
-"""Build the display-only patch using the installed categorie.2 kiosk as input."""
+"""Update the read-only status presentation in the signed veille.1 kiosk."""
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -7,41 +7,41 @@ from build_category import edit, local, PIN
 from build_lists import name
 
 PINS = {
-    "index.html": "a7f30f1bfc21e1dacb862c6ecfbb681eb637696901af16771bfb1f7b505f2deb",
+    "index.html": "3e754fb235a66e0796e7772464651e281fbd37e6134f3d7895c4d2f7931b588d",
     "damocles-logo.svg": PIN["damocles-logo.svg"],
-    "js": "cfb53df60a630a5cf3cb2042174820ba99ca77aafe17e55f31369a82877a0dac",
-    "css": "e5e0189509a84f2c5fc2bf04f0502653a730f9f3953a0bffae0f079c2bc55250",
+    "js": "9d37790c8b04525d7db950eac9f9bff1a527e423ab171c43509c5dfc1d3c1ae9",
+    "css": "d242f7083a05c4449f181c376324667823cf78920f8dcbee40bd10442cad5429",
 }
 
 
 def adapt(js):
-    start = js.index("  const idleMs = 90_000;")
-    end = js.index("  function duration(ts)", start)
-    hook = "const desk=dmlConsole.useConsole("
-    use = js[js.index(hook):js.index(';return i.jsxs("main"', js.index(hook))]
-    view = 'i.jsx(dmlConsole.Home,{ui:desk,Face:Cf,Camera:Ef,status:s,online:b,cameras:jl,groups:cl,open:Yl})'
-    return edit(js,
-        (js[start:end], local("idle.js")+"\n"),
-        (use, hook+'S,!!(W||Ue),E,s,b,!!(K||X||it||ue||s?.shutdown_confirmation_required),'
-         '!!(Ue||s?.power==="shutdown_failed"))'),
-        ('children:[i.jsxs("header",{className:"machine-header"',
-         'children:[desk.resting&&'+view+',i.jsxs("header",{className:"machine-header"'),
-        ('S==="home"&&'+view, 'S==="home"&&!desk.resting&&'+view),
-        ('if (!ui.resting || !surface.current', 'if (!ui.resting || ui.deep || !surface.current'),
-        ('[ui.resting, mood]', '[ui.resting, ui.deep, mood]'),
-        ('''    if (ui.resting) return h("button", {
-      ref:surface, type:"button", className:"dml-rest " + mood, onClick:ui.wake,
-      "aria-label":"Ouvrir DAMA Lite"
-    },h(Face));''', '''    if (ui.resting) {
-      const enabled=status?.thermal?.heating_enabled;
-      const label=enabled===true ? "Chauffe active" : enabled===false ? "Chauffe coupée" : "État de chauffe inconnu";
-      return h("button", {
-        ref:surface, type:"button", className:"dml-rest dml-veil "+mood+(ui.deep?" deep":""),
-        onClick:ui.wake, "aria-label":ui.deep ? "Réveiller DAMA Lite. "+label : "Ouvrir DAMA Lite"
-      },h(Face,{sleeping:ui.deep}),ui.deep ? h("span",{
-        className:"dml-power-state"+(enabled===true?" enabled":"")
-      },label) : null);
-    }'''))
+    def span(start, end):
+        start_at = js.index(start)
+        return js[start_at:js.index(end, start_at)]
+
+    manual = span('"aria-label":s?.heat_test?.active?', 'children:[i.jsx(pf,')
+    hook = span("// Timers are intentionally independent", "  function duration(ts)")
+    mood = span("    const alert = !online || status?.thermal.fault", "    React.useEffect(")
+    indicator = span("      const enabled=status?.thermal?.heating_enabled;", '      return h("button"')
+    caption = span("s?.heat_test?.request_pending?s.heat_test.pending_action", "})]})")
+    changed = edit(js,
+        (hook, local("idle.js")+"\n"),
+        (mood, "    const mood=ui.mood;\n"),
+        (indicator, "      const {enabled,label}=ui.heat;\n"),
+        ('function up(){const[s,T]', 'function up(){const [pollOK,reportPoll]=A.useState(false);const[s,T]'),
+        ('ul.current=0,T(h),o(!0);','ul.current=0,reportPoll(true),T(h),o(!0);'),
+        ('catch{ul.current+=1,ul.current>=np', 'catch{reportPoll(false),ul.current+=1,ul.current>=np'),
+        ('useConsole(S,!!(W||Ue),E,s,b,', 'useConsole(S,!!(W||Ue),E,s,b&&pollOK,'),
+        ('s?.thermal.cpu_warning&&i.jsxs("div"', 'desk.heat.notice&&i.jsx("div",{role:"alert",'
+         'className:"warning-strip critical dml-telemetry",children:desk.heat.notice}),'
+         's?.thermal.cpu_warning&&i.jsxs("div"'),
+        ('"reading heat-button "+(s?.heat_test?.active?"heat-active":s?.thermal.ready?"ok":"warm")',
+         '"reading heat-button "+(desk.heat.enabled===true?"heat-active":desk.heat.enabled===false?"warm":"")'),
+        ('_f(s?.thermal.temperature_c??null)', '_f(desk.heat.notice||!pollOK?null:s?.thermal.temperature_c??null)'),
+        (caption, "desk.heat.caption"))
+    if changed.count(manual)!=1 or changed.count("onClick:")!=js.count("onClick:"):
+        raise ValueError("Unexpected change to the existing manual controls")
+    return changed
 
 
 def prepare(root, out):
@@ -53,7 +53,7 @@ def prepare(root, out):
 
     html = load("index.html")
     payload = {"damocles-logo.svg":load("damocles-logo.svg")}
-    for kind, body in (("js",adapt(load("js"))), ("css",load("css")+"\n"+local("idle.css"))):
+    for kind, body in (("js",adapt(load("js"))), ("css",load("css"))):
         path = name(kind,sha256(body.encode()).hexdigest())
         html = edit(html, (name(kind, PINS[kind]),path))
         payload[path] = body

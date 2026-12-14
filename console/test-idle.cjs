@@ -5,7 +5,8 @@ const path=require("node:path");
 const FACE=900000, DEEP=14400000;
 const root="http://localhost:8711";
 const makeStatus=()=>({
-  power:"on", thermal:{ready:true,fault:null,heating_enabled:true},heat_test:{active:true,phase:"active"},
+  power:"on", thermal:{ready:true,fault:null,heating_enabled:true},
+  heat_test:{active:true,phase:"active",request_pending:false,last_record:{sample_fresh:true}},
   cameras:Array.from({length:8},(_,n)=>({slot:n+1,configured:true,mapping_verified:true,
     connected:true,active_test:null,health:"available",led:"available"})),
   tests:[],pending_uploads:0,sync_problem_camera_slots:[],kit_preparations:[],
@@ -113,6 +114,72 @@ const makeStatus=()=>({
     disconnected=false;await tick();await hidden(".dml-rest.deep");
     assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
     console.log("PASS work, uploads, preparation, fault, disconnection, recovery and no automatic commands");
+    const header=async(text)=>{
+      await visible(".heat-button");
+      assert.equal(await first(".heat-button span").innerText(),text);
+    };
+    const sleepWindow=async()=>{await jump(DEEP+3000);await tick();};
+    step="sensor stale";await boot();state.heat_test.last_record.sample_fresh=false;
+    await tick();await visible(".dml-telemetry");await header("NON CONFIRMÉ");
+    await sleepWindow();await visible(".dml-rest.alert:not(.deep)");
+    await visible(".dml-telemetry");await snap("sample-expired");
+    step="restart with conflict";
+    state.heat_test.last_record.sample_fresh=true;state.thermal.heating_enabled=false;
+    await page.reload();await jump(6000);await visible(".dml-telemetry");
+    await sleepWindow();await visible(".dml-rest.alert:not(.deep)");
+    await wake();await header("NON CONFIRMÉ");
+    step="sensor fault";
+    state.thermal.heating_enabled=true;state.thermal.fault="TEST";await tick();
+    await header("DÉFAUT");await visible(".warning-strip.critical");await hidden(".dml-telemetry");
+    state.thermal.fault=null;state.heat_test.last_record.fault="TEST";await tick();
+    await header("DÉFAUT");await visible(".dml-telemetry");
+    step="pending";
+    state.heat_test.last_record.fault=null;state.heat_test.request_pending=true;
+    await tick();await header("EN ATTENTE");assert(await first(".heat-button").isDisabled());
+    await sleepWindow();await visible(".dml-veil:not(.deep)");await wake();
+    state.heat_test.request_pending=false;await tick();await header("CHAUFFE ON");
+    assert(await first(".heat-button").isEnabled());
+    console.log("PASS stale, conflicting, faulty, pending, manual control availability and recovery");
+    step="active camera without a test row";state.cameras[0].active_test=true;
+    await tick();await sleepWindow();await visible(".dml-rest.busy:not(.deep)");
+    state.cameras[0].active_test=null;state.tests=[{state:"waiting",id:"demo"}];
+    await tick();await sleepWindow();await hidden(".dml-rest.deep");
+    state.tests=[];await tick();await jump(DEEP-9000);await hidden(".dml-rest.deep");
+    await jump(12000);await tick();await visible(".dml-rest.deep");
+    step="restart from sleep with equipment off";
+    state.heat_test.active=false;state.heat_test.phase="idle";state.thermal.heating_enabled=false;
+    await page.reload();await jump(6000);await visible(".dml-rest:not(.deep)");
+    await wake();await header("CHAUFFE OFF");assert(await first(".heat-button").isEnabled());
+    await sleepWindow();await visible(".dml-rest.deep");
+    assert.equal(await first(".dml-power-state").innerText(),"Chauffe coupée");
+    await wake();await header("CHAUFFE OFF");
+    step="service unavailable on boot";disconnected=true;
+    await page.reload();await jump(6000);await visible(".dml-link");await sleepWindow();
+    await visible(".dml-rest.alert:not(.deep)");disconnected=false;await tick();
+    await hidden(".dml-rest.deep");await wake();await header("CHAUFFE OFF");
+    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+    console.log("PASS camera activity, unknown work state, full quiet interval, restart, down at startup");
+    // Browser context is entirely intercepted above. Only inspect the in-memory
+    // request counter and never assume the mock has accepted a change.
+    step="manual button in the isolated kiosk";
+    for (const active of [false,true]) {
+      await boot();
+      state.thermal.heating_enabled=active;
+      state.heat_test.active=active;
+      state.heat_test.phase=active?"active":"idle";
+      await tick();await sleepWindow();await visible(".dml-veil.deep");await wake();
+      const control=first(".heat-button");
+      assert(await control.isEnabled());assert.equal(writes.length,0);
+      await control.tap();await page.waitForTimeout(300);
+      assert.equal(writes.length,1);writes.length=0;
+      await header(active?"CHAUFFE ON":"CHAUFFE OFF");
+      state.heat_test.request_pending=true;
+      await tick();assert(await control.isDisabled());
+      await page.reload();await jump(6000);await wake();
+      assert(await control.isDisabled());assert.equal(writes.length,0);
+    }
+    assert.deepEqual(errors,[]);
+    console.log("PASS one mock request per manual tap, no automatic retry after reload");
   }catch(err){
     await snap("idle-failure");console.error("FAIL "+step);throw err;
   }finally{await browser.close()}

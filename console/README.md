@@ -1,4 +1,4 @@
-# DAMA‑Lite • Console 0.3.2-veille.1
+# DAMA‑Lite • Console 0.3.2-veille.2
 
 ## Veille de l’écran
 
@@ -8,9 +8,13 @@ Après 4 heures d’inactivité complète, le visage ferme les yeux et ses anima
 
 **La veille est visuelle.** Elle ne coupe ni ne réactive la chauffe. L’état indiqué provient du contrôleur. Le témoin signale que la chauffe est activée ou désactivée, sans indiquer la puissance instantanée.
 
+Le bandeau et le visage utilisent la même interprétation du dernier relevé. Une mesure périmée ou manquante pendant la chauffe, un défaut ou un désaccord entre les indicateurs empêche la veille visuelle. Une caméra occupée suffit à signaler une activité, même si la liste des dossiers est vide. En cas de perte de liaison ou après un rechargement, l’interface attend un relevé valide et une nouvelle période complète d’inactivité. Elle ne rejoue aucune commande.
+
+Le test hors ligne intercepte les requêtes du navigateur. Il couvre les deux positions du bouton manuel, la commande en attente, les mesures incohérentes, la reprise de liaison et le rechargement du kiosque. Il ne valide ni le relais physique ni les protections matérielles.
+
 ![Veille visuelle avec chauffe active, simulation 800 × 480](images/veille-4h.png)
 
-Le paquet contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.1-categorie.2 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
+Le paquet contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.2-veille.1 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
 
 ```sh
 python3 build_idle.py dist work
@@ -187,6 +191,7 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.2-veille.2** - Affichage unifié des états, relevés contradictoires et reprise après déconnexion. Empreinte du paquet d’interface `4f31de171aee3e395505f01522d9914c2dbd453fbd7080d0c073f469767f27c9`.
 - **0.3.2-veille.1** - Retour au visage après 15 minutes, veille visuelle après 4 heures et réveil en un appui. Empreinte du paquet d’interface `feaa45bd1a408c1e7e3c82cb2c3b1ad2a221b58b896c112de363b96a4bc28e3c`.
 - **0.3.1-categorie.2** - Listes défilantes et indication de perte de connexion. Empreinte du paquet d'interface `db24d51deb41e23fe83cfeb66bf83794e238fa6baae9f0eed83d5d981eae9f77`.
 - **0.3.1-categorie.1** - Choix obligatoire par dossier, déclaration JSON et reprise des envois. Empreinte du paquet applicatif `1ca1db4d86c8e3ed41532f189746ca5d220d56b5663b4d53e60605ae117aa324`.
