@@ -3,6 +3,7 @@ const {chromium}=require("playwright-core");
 const {strict:assert}=require("node:assert");
 const fs=require("node:fs"),path=require("node:path");
 const errors=[], writes=[];
+const categoryTest=process.argv.includes("--category"), starts=[];
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
   heat_test:{active:true,phase:"active"},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
   mapping_verified:true,health:"available",connected:true,led:"available",active_test:null})),tests:[],
@@ -17,11 +18,17 @@ await page.route("**/*",route=>{
  const u=new URL(route.request().url()), target=u.pathname;
  if(u.origin!=="http://localhost:8711")return route.abort();
  if(route.request().method()!=="GET") {
+   if(categoryTest && target==="/api/tests"){
+     const body=route.request().postDataJSON();
+     starts.push(body);
+     return route.fulfill({status:201,json:{test:{id:"fake-"+starts.length,...body}}});
+   }
+   if(categoryTest && target.includes("/optics/"))return route.fulfill({json:{}});
    if(target!=="/api/selection")writes.push(target);
    return route.fulfill({json:{}});
  }
  if(target==="/api/status")return route.fulfill({json:state});
- if(target.startsWith("/api/"))return route.fulfill({json:{saved:false,slots:[]}});
+ if(target.startsWith("/api/"))return route.fulfill({json:{saved:categoryTest,slots:[]}});
  if(!/^\/(?:assets\/[\w.-]+|damocles-logo.svg)?$/.test(target))return route.abort();
  return route.fulfill({path:path.resolve("dist",target==="/"?"index.html":target.slice(1))});
 });
@@ -37,6 +44,40 @@ await snap("cameras");
 await go(".dml-tile");await page.waitForSelector(".mode-choice");
 assert.equal(await page.locator(".preview-frame,.setup-preview-large").count(),0);
 await page.clock.fastForward(95000);assert(await page.locator(".mode-choice").isVisible());
+if(categoryTest){
+ const picker=page.locator(".folder-category");
+ const launch=page.locator(".launch");
+ for(const [format,category] of [[0,"routine"],[1,"recherche"],[0,"recherche"],[1,"routine"]]){
+   await page.locator(".mode-option").nth(format).tap();
+   await picker.waitFor();
+   assert.equal(await picker.locator("[aria-pressed=true]").count(),0);
+   const name="DEMO-"+starts.length;
+   await page.locator("#test-name").evaluate((el,n)=>{
+     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,n);
+     el.dispatchEvent(new Event("input",{bubbles:true}));
+   },name);
+   assert(await launch.isDisabled());
+   const choice=picker.getByRole("button",{name:category,exact:false});
+   await choice.tap();
+   if(format){
+     await page.locator(".slot-pick").nth(1).tap();
+     await page.locator(".slot-pick.active").filter({hasText:"Slot 2"}).waitFor();
+     assert(await launch.isDisabled());
+     await choice.tap();
+   }
+   assert.equal(await picker.locator("[aria-pressed=true]").count(),1);
+   await snap("categorie-"+category+"-"+format);
+   const sent=page.waitForRequest(r=>r.method()==="POST"&&r.url().endsWith("/api/tests"));
+   await launch.tap();
+   const req=await sent;
+   assert.deepEqual(req.postDataJSON(),{camera:1,name,category,...(format?{mode:"kit",kit_slot:2,kit_population:"unknown"}:{})});
+   await page.waitForSelector(".launch",{state:"detached"});
+   await go(".dml-nav button:first-child");
+   await go(".dml-tile");await page.waitForSelector(".mode-choice");
+ }
+ assert.equal(starts.length,4);
+ console.log("PASS category required, reset and four format / category combinations");
+}
 await go(".back");await go(".dml-nav button:nth-child(2)");await page.waitForSelector(".empty-tests");
 await go(".dml-nav button:nth-child(3)");await page.waitForSelector(".dml-empty");
 await go(".dml-nav button:first-child");

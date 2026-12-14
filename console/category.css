@@ -1,0 +1,19 @@
+.folder-category {
+  margin-left:auto; display:flex; align-items:center; gap:6px; font-size:14px;
+  letter-spacing:normal; color:#c7c9d0;
+}
+.folder-category span {margin-right:5px}
+.folder-category button {
+  font:inherit; min-width:114px; height:36px; border:1px solid #63666e;
+  color:#fff; background:#24262d; border-radius:9px; touch-action:manipulation;
+}
+.folder-category button[aria-pressed=true] {
+  background:#ffdf49; color:#16171a; border-color:#ffdf49;
+}
+.folder-category button[aria-pressed=true]::before {content:"✓ "; font-weight:800}
+.folder-category button:focus-visible {outline:2px solid white; outline-offset:1px}
+.folder-label {margin-left:9px; font-size:12px; font-weight:500; color:#c5c6ca}
+@media (max-width:595px) {
+  .folder-category span {display:none}
+  .folder-category button {min-width:88px; font-size:13px}
+}

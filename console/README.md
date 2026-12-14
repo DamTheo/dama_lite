@@ -8,6 +8,35 @@ Le 14 décembre 2026, l’agent KYROS a installé le paquet applicatif `0.3.0-co
 
 Les deux captures proviennent de l’écran physique de 800 × 480. La grille a été capturée lors de la première installation. La seconde révision a modifié les animations de l’accueil.
 
+## Catégorie obligatoire depuis la version 0.3.1-categorie.1
+
+Pour chaque nouveau dossier, choisir **Routine** ou **Recherche**. Le choix reste indépendant du format Plaque ou KIT. Il est réinitialisé au changement de page, de caméra, de format ou d'emplacement. Les dossiers existants restent sans catégorie. Aucun nom de dossier ne suffit à classer un enregistrement.
+
+La requête `POST /api/tests` exige le champ `category` avec une des deux valeurs ci-dessous. Un client ancien qui omet ce champ reçoit le code HTTP 400 avant la création du dossier. Actualiser le client avant de recommencer.
+
+| Choix | Champ API et colonne locale `category` | Champ JSON `categorie` | Champ JSON `destination` |
+| --- | --- | --- | --- |
+| Routine | `routine` | `routine` | `routine` |
+| Recherche | `recherche` | `recherche` | `rd` |
+
+Le fichier **categorie.json** se trouve directement dans le dossier du test, au même niveau que les photos. Le format UTF-8 version 1 ne contient aucune donnée nominative.
+
+```json
+{"schema_version":1,"categorie":"recherche","destination":"rd"}
+```
+
+Le champ technique `mode` n'indique jamais la catégorie. Le lecteur doit traiter une version inconnue, une incohérence ou une absence de fichier comme une catégorie à vérifier. La publication est asynchrone. Une nouvelle lecture peut être nécessaire après une coupure. Cette révision concerne le producteur du fichier.
+
+SQLite enregistre la catégorie et son envoi dans une transaction unique. La ligne réservée à la séquence −5 utilise un chemin vide. Le service régénère le document depuis la base à chaque tentative. La numérotation des photos ignore les documents annexes. Une copie distante identique est acquittée, une copie différente est conservée et l'envoi reste en attente. Avant un retour à une version antérieure, contrôler que ces envois sont terminés et conserver la base à jour.
+
+Pour reconstruire ce paquet, fournir les fichiers de la version console.2 sous `base/backend/dama_lite` et `base/ui/dist`. Le script vérifie les empreintes des neuf entrées et échoue si elles diffèrent. Employer un répertoire de sortie vide.
+
+```sh
+python3 build_category.py base work
+```
+
+Sur une copie isolée du serveur avec les modules du paquet, exécuter `python3 -m unittest test_category test_receipt`. Depuis le répertoire contenant la sortie `dist`, lancer `node chemin/vers/kiosk-test.cjs --category` avec Playwright Core et Chrome. Le scénario intercepte toutes les requêtes. Les essais ne font aucune acquisition.
+
 ## Utilisation
 
 Un appui sur le visage affiche la grille. Les onglets donnent accès aux analyses et à l’historique récent. Le visage revient après 90 secondes d’inactivité sur les écrans de consultation. Une saisie, une préparation ou un dialogue en cours suspend ce retour. Le bouton représentant un visage permet aussi de revenir à l’accueil. Les alertes restent indépendantes du visage.
@@ -123,5 +152,6 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.1-categorie.1** - Choix obligatoire par dossier, déclaration JSON et reprise des envois. Empreinte du paquet applicatif `1ca1db4d86c8e3ed41532f189746ca5d220d56b5663b4d53e60605ae117aa324`.
 - **0.3.0-console.1** — Accueil, navigation, contrôle Rust des transferts et reprise. Empreinte du paquet installé `af9ff3a84f9c0f68ae481f2b300d913301aadd65965bd39fb31a874160803f62`.
 - **0.3.0-console.2** — Animation ponctuelle et clignement synchronisé. Empreinte du paquet d’interface installé `b0e4651e34cbd3fe5b6732fe67983c73f9fe36725db69bbc1dd49c9e543f0489`.
