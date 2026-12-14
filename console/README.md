@@ -8,6 +8,21 @@ Le 14 décembre 2026, l’agent KYROS a installé le paquet applicatif `0.3.0-co
 
 Les deux captures proviennent de l’écran physique de 800 × 480. La grille a été capturée lors de la première installation. La seconde révision a modifié les animations de l’accueil.
 
+## Correctifs de la version 0.3.1-categorie.2
+
+L'interface conserve la hauteur de chaque ligne dans les listes défilantes. Le nom complet peut occuper plusieurs lignes, la catégorie garde sa place et le bouton de détail reste dans sa propre ligne de dossier. Après une perte de liaison, le bandeau signale que les données datent du dernier relevé. Les décomptes sont masqués jusqu'à la reprise.
+
+La recette sur écran simulé de 800 × 480 présente 24 dossiers, dont 12 avec un nom de 110 caractères. Les 23 chevauchements et les 12 libellés de catégorie masqués constatés avant la correction ne se reproduisent plus. Le scénario vérifie aussi le défilement jusqu'au dernier bouton, l'historique et la reconnexion.
+
+Pour le paquet d'interface seul, utiliser `python3 build_lists.py dist work` avec le répertoire `dist` de la version 0.3.1-categorie.1. Tester depuis `work` avec `node chemin/vers/kiosk-test.cjs --category --review`. Le serveur principal reste en marche lors du remplacement du paquet d'interface. Recharger le kiosque hors activité.
+
+Deux correctifs de supervision ont un cycle d'installation distinct du paquet d'interface.
+
+- Le service d'annonce KYROS attend la disponibilité de la couche graphique Wayland avant d'ouvrir sa fenêtre. Le complément systemd `notice-display.conf` appelle `wait-display.sh` installé sous le nom `dml-wait-display-v1.sh`. Le délai maximal est de 30 secondes. Si l'écran reste indisponible, la politique de reprise du service s'applique.
+- Le relevé KYROS Admin utilise la version déclarée dans le manifeste local si le format de la version et de l'empreinte est valide. Il conserve la révision Git comme solution de repli. Il ne valide pas la signature du paquet, qui relève de l'agent de maintenance. Un défaut de synchronisation entraîne un avertissement au repos. Une file normale en cours de transfert ne suffit pas à le déclencher.
+
+Pour reproduire le correctif de supervision, placer les deux modules d'origine dans un répertoire privé sous les noms `collector.before.ts` et `collector.before.mjs`. Exécuter `python3 collector.py work` puis `python3 test_collector.py work/probe.py`. Le script refuse les empreintes inconnues. Lors d'une mise à jour de KYROS Admin, vérifier que le code source contient toujours cette correction et que le relevé correspond à l'agent.
+
 ## Catégorie obligatoire depuis la version 0.3.1-categorie.1
 
 Pour chaque nouveau dossier, choisir **Routine** ou **Recherche**. Le choix reste indépendant du format Plaque ou KIT. Il est réinitialisé au changement de page, de caméra, de format ou d'emplacement. Les dossiers existants restent sans catégorie. Aucun nom de dossier ne suffit à classer un enregistrement.
@@ -152,6 +167,7 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.1-categorie.2** - Listes défilantes et indication de perte de connexion. Empreinte du paquet d'interface `db24d51deb41e23fe83cfeb66bf83794e238fa6baae9f0eed83d5d981eae9f77`.
 - **0.3.1-categorie.1** - Choix obligatoire par dossier, déclaration JSON et reprise des envois. Empreinte du paquet applicatif `1ca1db4d86c8e3ed41532f189746ca5d220d56b5663b4d53e60605ae117aa324`.
 - **0.3.0-console.1** — Accueil, navigation, contrôle Rust des transferts et reprise. Empreinte du paquet installé `af9ff3a84f9c0f68ae481f2b300d913301aadd65965bd39fb31a874160803f62`.
 - **0.3.0-console.2** — Animation ponctuelle et clignement synchronisé. Empreinte du paquet d’interface installé `b0e4651e34cbd3fe5b6732fe67983c73f9fe36725db69bbc1dd49c9e543f0489`.

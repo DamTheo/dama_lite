@@ -4,6 +4,8 @@ const {strict:assert}=require("node:assert");
 const fs=require("node:fs"),path=require("node:path");
 const errors=[], writes=[];
 const categoryTest=process.argv.includes("--category"), starts=[];
+const review=process.argv.includes("--review");
+let offline=false;
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
   heat_test:{active:true,phase:"active"},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
   mapping_verified:true,health:"available",connected:true,led:"available",active_test:null})),tests:[],
@@ -27,7 +29,7 @@ await page.route("**/*",route=>{
    if(target!=="/api/selection")writes.push(target);
    return route.fulfill({json:{}});
  }
- if(target==="/api/status")return route.fulfill({json:state});
+ if(target==="/api/status")return offline?route.abort():route.fulfill({json:state});
  if(target.startsWith("/api/"))return route.fulfill({json:{saved:categoryTest,slots:[]}});
  if(!/^\/(?:assets\/[\w.-]+|damocles-logo.svg)?$/.test(target))return route.abort();
  return route.fulfill({path:path.resolve("dist",target==="/"?"index.html":target.slice(1))});
@@ -102,9 +104,52 @@ await page.clock.fastForward(95000);
 assert(await page.locator(".dml-grid").isVisible());
 await snap("alertes");
 state.kit_preparations=[];state.thermal.fault=null;state.sync_problem_camera_slots=[];state.pending_uploads=0;
+if(review){
+  for(const [i,t] of state.tests.entries()){
+    t.name=i%2?t.name:"DEMO-"+String(i).padStart(105,"0");
+    t.category=i%2?"routine":"recherche";
+  }
+}
 await page.waitForSelector(".kit-resume",{state:"detached"});
 await go(".dml-nav button:nth-child(2)");assert.equal(await page.locator(".test-row").count(),24);
+if(review){
+ await page.waitForSelector(".folder-label");
+ await snap("active-list");
+ const layout=await page.evaluate(()=>{
+   const cards=[...document.querySelectorAll(".test-row")];
+   return {clipped:[...document.querySelectorAll(".test-main .folder-label")].filter(el=>el.getBoundingClientRect().right>el.parentElement.getBoundingClientRect().right+1).length,
+     overlap:cards.filter((el,i)=>i>0&&cards[i-1].querySelector(".test-main").getBoundingClientRect().bottom>el.getBoundingClientRect().top).length};
+ });
+ console.log("List layout",layout);
+ assert.deepEqual(layout,{clipped:0,overlap:0});
+ const last=page.locator(".test-row .kit-curve-btn").last();
+ await last.scrollIntoViewIfNeeded();
+ assert(await last.evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return r.height>=40 && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+ }));
+ assert(await page.locator(".tests-screen").evaluate(el=>el.scrollWidth===el.clientWidth));
+ await page.locator(".test-row").first().scrollIntoViewIfNeeded();
+}
 state.tests[0].state='stopped';await go(".dml-nav button:nth-child(3)");await page.waitForSelector(".history-row");
+if(review){
+ const history=page.locator(".history-row .folder-label").first();
+ assert.equal(await history.innerText(),"Recherche");
+ assert(await history.evaluate(el=>el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1));
+ await snap("history-long");
+ offline=true;
+ for(let i=0;i<5;i++){await page.clock.fastForward(1100);await page.waitForTimeout(100)}
+ await page.waitForSelector(".dml-offline .dml-link");
+ await snap("offline");
+ await go(".dml-nav button:nth-child(2)");
+ assert(await page.locator(".test-next").first().isHidden());
+ offline=false;
+ for(let i=0;i<2;i++){await page.clock.fastForward(1100);await page.waitForTimeout(100)}
+ await page.waitForSelector(".dml-link",{state:"detached"});
+ assert(await page.locator(".test-next").first().isVisible());
+ await go(".dml-nav button:nth-child(3)");
+ console.log("PASS full length names, scroll to last row, offline and reconnect");
+}
 assert.equal(await page.locator(".test-row:visible").count(),0);
 await go(".dml-standby");await page.waitForSelector(".dml-rest.alert");
 await page.reload();await page.waitForSelector(".dml-rest");
