@@ -5,6 +5,7 @@ const fs=require("node:fs"),path=require("node:path");
 const errors=[], writes=[];
 const categoryTest=process.argv.includes("--category"), starts=[];
 const review=process.argv.includes("--review");
+const idle=process.argv.includes("--idle");
 let offline=false;
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
   heat_test:{active:true,phase:"active"},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
@@ -84,7 +85,12 @@ await go(".back");await go(".dml-nav button:nth-child(2)");await page.waitForSel
 await go(".dml-nav button:nth-child(3)");await page.waitForSelector(".dml-empty");
 await go(".dml-nav button:first-child");
 await page.waitForSelector(".dml-grid");await page.waitForTimeout(100);
-await page.clock.fastForward(91000);await page.waitForSelector(".dml-rest");
+if(idle){
+ await page.clock.fastForward(91000);
+ assert(await page.locator(".dml-grid").isVisible());
+ await page.clock.fastForward(810000);
+}else await page.clock.fastForward(91000);
+await page.waitForSelector(".dml-rest");
 await go(".dml-rest");
 for(const c of state.cameras){
   c.health="running";

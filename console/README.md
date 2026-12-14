@@ -1,4 +1,24 @@
-# DAMA‑Lite • Console 0.3.0-console.2
+# DAMA‑Lite • Console 0.3.2-veille.1
+
+## Veille de l’écran
+
+Après 15 minutes sans interaction, le visage remplace la vue courante. Une consultation simple revient à la grille au réveil. Un formulaire, les réglages, un clavier ou une confirmation gardent leur état. Le premier appui réveille l’écran sans valider le contenu masqué. Les alertes restent visibles et les écrans d’extinction restent prioritaires.
+
+Après 4 heures d’inactivité complète, le visage ferme les yeux et ses animations s’arrêtent. Les 15 premières minutes font partie des 4 heures. Une activité, une préparation, un transfert en attente, une alerte ou une perte de liaison empêchent cette veille et remettent à zéro le délai de 4 heures. Les actualisations automatiques ne sont pas des interactions. Les délais repartent à l’ouverture du kiosque.
+
+**La veille est visuelle.** Elle ne coupe ni ne réactive la chauffe. L’état indiqué provient du contrôleur. Le témoin signale que la chauffe est activée ou désactivée, sans indiquer la puissance instantanée.
+
+![Veille visuelle avec chauffe active, simulation 800 × 480](images/veille-4h.png)
+
+Le paquet contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.1-categorie.2 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
+
+```sh
+python3 build_idle.py dist work
+cp kiosk-test.cjs test-idle.cjs work/
+(cd work && node kiosk-test.cjs --idle --review --category && node test-idle.cjs)
+```
+
+## Première livraison de la console
 
 Le 14 décembre 2026, l’agent KYROS a installé le paquet applicatif `0.3.0-console.1` puis le paquet d’interface `0.3.0-console.2` sur un Raspberry Pi 4. Le serveur a démarré, les huit caméras sont remontées dans KYROS Admin et le kiosque a chargé les deux ressources de la nouvelle interface. Cette livraison est une révision de maintenance. La qualification de 168 h reste ouverte.
 
@@ -54,7 +74,7 @@ Sur une copie isolée du serveur avec les modules du paquet, exécuter `python3 
 
 ## Utilisation
 
-Un appui sur le visage affiche la grille. Les onglets donnent accès aux analyses et à l’historique récent. Le visage revient après 90 secondes d’inactivité sur les écrans de consultation. Une saisie, une préparation ou un dialogue en cours suspend ce retour. Le bouton représentant un visage permet aussi de revenir à l’accueil. Les alertes restent indépendantes du visage.
+Un appui sur le visage d’accueil affiche la grille. Les onglets donnent accès aux analyses et à l’historique récent. Le bouton représentant un visage permet aussi de revenir à l’accueil.
 
 La grille présente le nom et le temps écoulé de chaque dossier actif. Le point vert indique un emplacement disponible, le jaune une activité, le rose un chargement, le rouge un défaut et le gris un emplacement désactivé ou hors ligne. Les commandes et les écrans métier restent ceux de la version de référence.
 
@@ -167,6 +187,7 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.2-veille.1** - Retour au visage après 15 minutes, veille visuelle après 4 heures et réveil en un appui. Empreinte du paquet d’interface `feaa45bd1a408c1e7e3c82cb2c3b1ad2a221b58b896c112de363b96a4bc28e3c`.
 - **0.3.1-categorie.2** - Listes défilantes et indication de perte de connexion. Empreinte du paquet d'interface `db24d51deb41e23fe83cfeb66bf83794e238fa6baae9f0eed83d5d981eae9f77`.
 - **0.3.1-categorie.1** - Choix obligatoire par dossier, déclaration JSON et reprise des envois. Empreinte du paquet applicatif `1ca1db4d86c8e3ed41532f189746ca5d220d56b5663b4d53e60605ae117aa324`.
 - **0.3.0-console.1** — Accueil, navigation, contrôle Rust des transferts et reprise. Empreinte du paquet installé `af9ff3a84f9c0f68ae481f2b300d913301aadd65965bd39fb31a874160803f62`.
