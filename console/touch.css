@@ -1,0 +1,71 @@
+/* Touch kiosk. Leave selection available in actual text editors. */
+html, body, #root, #root * {
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+}
+#root :is(input:not([readonly]),textarea:not([readonly]),[contenteditable="true"]) {
+  -webkit-user-select:text; user-select:text;
+}
+#root :is(img,svg) { -webkit-user-drag:none }
+#root :is(.tests-screen,.home-layout,.camera-screen,.setup-detail,.kit-plan-scroll,
+  .wifi-overview,.wifi-list,.wifi-dialog-card,.wifi-saved-list,.optics-sliders,
+  .heat-modal,.shutdown-card,.shutdown-names,.camera-info,.dml-grid,.kit-traces) {
+  scrollbar-width:none; scrollbar-gutter:auto;
+}
+#root :is(.tests-screen,.setup-detail,.wifi-overview,.wifi-dialog-card,
+  .heat-modal,.shutdown-card,.dml-grid,.kit-traces) { overscroll-behavior-y:contain }
+.dml-sample { display:grid; gap:6px; flex:none }
+/* One scroll surface for the whole form, including the expanded plan. */
+.setup-detail .kit-plan-scroll { flex:none; max-height:none; overflow:visible }
+.dml-nav, .dml-grid, .dml-tabs .tests-screen { touch-action:pan-y }
+.setup-detail .kit-plan-toggle {
+  flex:none; min-height:40px; padding:0 12px; color:#e7e9ed; border:1px solid #41454f;
+  background:#1b1e23; border-radius:9px; display:flex; align-items:center;
+  justify-content:space-between; text-decoration:none; font-weight:600;
+}
+.kit-plan-toggle::after, .kit-science-summary summary::after {
+  content:""; width:7px; height:7px; border-right:2px solid #f5d44b;
+  border-bottom:2px solid #f5d44b; transform:translateY(-2px) rotate(45deg);
+}
+.kit-plan-toggle[aria-expanded=true]::after, .kit-science-summary[open] summary::after {
+  transform:translateY(2px) rotate(225deg);
+}
+.dml-sample strong { color:#dedfe3; font-size:12px }
+.dml-choices { display:grid; gap:5px; min-width:0; touch-action:pan-y }
+.dml-samples { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.dml-choices button {
+  background:#23262c; color:#e4e6eb; border:1px solid #444852; border-radius:9px;
+  min-height:46px; padding:3px; font-size:12px; font-weight:600; line-height:1.15;
+  touch-action:pan-y;
+}
+.dml-choices button[aria-pressed=true] {
+  background:#332e18; border-color:#f5d44b; color:#ffe16a;
+}
+.dml-choices button:active { background:#433c21 }
+.dml-choices button:focus-visible { outline:2px solid #fff; outline-offset:-4px }
+.kit-traces { overflow-y:auto; gap:4px }
+.kit-traces > * { flex-shrink:0 }
+.kit-traces .kit-plot { min-height:153px; flex:1 0 153px; margin-top:0 }
+.kit-traces-toolbar { align-items:center; flex-wrap:wrap }
+.kit-traces-toolbar > div:first-child { flex:1; min-width:0 }
+.kit-traces-toolbar strong { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.kit-trace-switch { border-radius:9px }
+.kit-trace-switch button { min-height:39px; padding:4px 12px; font-size:11px; font-weight:600 }
+.dml-channels { flex:0 0 100%; grid-template-columns:repeat(6, minmax(0,1fr)) }
+.dml-channels button { min-height:40px; font-size:12px }
+.dml-channels button:nth-child(-n+3)::before {
+  content:""; display:inline-block; height:7px; width:7px; border-radius:50%; margin-right:5px;
+  background:#fc807a; vertical-align:1px;
+}
+.dml-channels button:nth-child(2)::before { background:#5bd2a0 }
+.dml-channels button:nth-child(3)::before { background:#73afff }
+.kit-science-summary.dml-pending { background:#262319; color:#f5eac9; border-color:#61532e }
+.kit-science-summary { font-size:11px; gap:3px 9px }
+.kit-well-key { font-size:10px }
+details.kit-science-summary { order:1; display:block; padding:0 10px; color:#e2e4e9; background:#1b1e23; border-color:#41454f }
+.kit-science-summary summary {
+  display:flex; min-height:40px; align-items:center; justify-content:space-between;
+  font-weight:600; list-style:none; cursor:pointer;
+}
+.kit-science-summary[open] > div { padding:7px 0; border-top:1px solid #363940 }
+.dml-refresh-error { text-align:center; line-height:1.5; white-space:pre-line; color:#f6da86 }

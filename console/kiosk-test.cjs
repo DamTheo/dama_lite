@@ -6,6 +6,7 @@ const errors=[], writes=[];
 const categoryTest=process.argv.includes("--category"), starts=[];
 const review=process.argv.includes("--review");
 const idle=process.argv.includes("--idle");
+const touch=process.argv.includes("--touch") && require("./test-touch.cjs");
 let offline=false;
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
   heat_test:{active:true,phase:"active",last_record:{sample_fresh:true}},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
@@ -31,6 +32,7 @@ await page.route("**/*",route=>{
    return route.fulfill({json:{}});
  }
  if(target==="/api/status")return offline?route.abort():route.fulfill({json:state});
+ if(touch && target.endsWith("/analysis"))return touch.detail(route,state);
  if(target.startsWith("/api/"))return route.fulfill({json:{saved:categoryTest,slots:[]}});
  if(!/^\/(?:assets\/[\w.-]+|damocles-logo.svg)?$/.test(target))return route.abort();
  return route.fulfill({path:path.resolve("dist",target==="/"?"index.html":target.slice(1))});
@@ -53,6 +55,7 @@ if(categoryTest){
  for(const [format,category] of [[0,"routine"],[1,"recherche"],[0,"recherche"],[1,"routine"]]){
    await page.locator(".mode-option").nth(format).tap();
    await picker.waitFor();
+   if(touch && format && starts.length===1)await touch.sample(page);
    assert.equal(await picker.locator("[aria-pressed=true]").count(),0);
    const name="DEMO-"+starts.length;
    await page.locator("#test-name").evaluate((el,n)=>{
@@ -137,6 +140,7 @@ if(review){
  assert(await page.locator(".tests-screen").evaluate(el=>el.scrollWidth===el.clientWidth));
  await page.locator(".test-row").first().scrollIntoViewIfNeeded();
 }
+if(touch)await touch.browse(page);
 state.tests[0].state='stopped';await go(".dml-nav button:nth-child(3)");await page.waitForSelector(".history-row");
 if(review){
  const history=page.locator(".history-row .folder-label").first();
@@ -162,4 +166,4 @@ await page.reload();await page.waitForSelector(".dml-rest");
 assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
 console.log("PASS 800x480 · écran tactile, veille, activité, historique, alarmes, 8 × 3, rechargement");
 }finally{await browser.close()}
-})().catch(err=>{console.error(err.message.slice(0,700));process.exitCode=1});
+})().catch(err=>{console.error(err.stack.slice(0,1000));process.exitCode=1});

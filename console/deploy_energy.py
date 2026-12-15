@@ -64,7 +64,10 @@ def run(directory, *, check=False):
         if action == "redemarrer":
             data["sha256"] = manifest["sha256"]
         wire = (json.dumps(data)+"\n").encode()+(package or b"")
-        result = subprocess.run([sys.executable,"-I",str(agent)],input=wire,
+        command = [sys.executable,"-I",str(agent)]
+        if package is not None:
+            command.append("--flux-paquet")
+        result = subprocess.run(command,input=wire,
                                 capture_output=True,timeout=60,check=True)
         return json.loads(result.stdout)
 

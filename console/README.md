@@ -1,4 +1,31 @@
-# DAMA‑Lite • Console 0.3.4-energie.1
+# DAMA‑Lite • Console 0.3.5-tactile.1
+
+## Utilisation tactile
+
+Balayer horizontalement la grille, la liste ou la barre inférieure pour passer entre Caméras, Analyses et Historique. Balayer verticalement pour lire la suite d’une liste. Un geste commencé sur un bouton ne déclenche pas son action au relâchement. Le défilement natif au doigt reste disponible, ainsi que le glissement sur une dalle USB qui émule une souris.
+
+Le type d’échantillon et les six composantes RVB et Lab se choisissent par appui ou par balayage horizontal. L’écran bloque la sélection de texte et le menu contextuel hors des champs éditables. Les curseurs et les poignées de cadrage conservent leurs gestes.
+
+Les libellés de la grille correspondent au plan des puits. Le résumé affiche « ID provisoire » pendant le cycle. Si le rafraîchissement échoue ou si l’identifiant reçu diffère de celui demandé, la console masque les anciennes données et retente automatiquement la lecture. Cette version ne change aucun calcul ni aucune donnée enregistrée.
+
+![Vue de démonstration de la console tactile à 800 × 480](images/tactile.png)
+
+## Livraison de l’interface
+
+La construction vérifie les empreintes des quatre ressources de la version 0.3.4-energie.1. L’archive contient exclusivement les ressources web. La signature et les données de l’appareil restent hors du dépôt. Les essais utilisent des données fictives et interceptent toutes les requêtes.
+
+```sh
+python3 build_touch.py chemin/energie/dist work
+python3 test_touch_delivery.py
+cp kiosk-test.cjs test-touch.cjs test-idle.cjs work/
+(cd work && node kiosk-test.cjs --idle --category --review --touch && node test-idle.cjs)
+```
+
+Le planificateur vérifie le reçu d’installation de la version précédente, son empreinte et la disponibilité de l’appareil. Il exige la veille confirmée et l’absence de travaux, d’alerte et de transfert. Il répète ces contrôles après la qualification isolée. L’agent KYROS vérifie encore l’absence d’analyse sous verrou lors de la bascule. Seul le navigateur dédié peut être relancé en veille. Si les conditions changent, l’interface devient visible au prochain rechargement. Le fichier local `touch-update/result.json` distingue installation, attente de rechargement et intervention nécessaire. L’attente expire un jour après la fenêtre de la mise à jour précédente.
+
+Le transport des paquets binaires de maintenance utilise l’option `--flux-paquet` de l’agent. Les demandes de statut continuent à utiliser du JSON seul.
+
+## Version précédente 0.3.4-energie.1
 
 ## Gestion de la veille
 

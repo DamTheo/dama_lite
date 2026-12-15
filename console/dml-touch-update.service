@@ -1,0 +1,10 @@
+[Unit]
+Description=DAMA-Lite - signed touch console after idle maintenance
+ConditionPathExists=!%h/.local/state/dama-lite/touch-update/result.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/state/dama-lite/touch-update
+ExecStart=/usr/bin/python3 -I -B %h/.local/state/dama-lite/touch-update/deploy_touch.py
+TimeoutStartSec=210
+UMask=0077
