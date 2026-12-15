@@ -6,5 +6,7 @@ receipt-test
 observe-test
 dml-receipt-v1
 dml-observe
+dml-panel
+panel-tests
 *.csv
 *.log

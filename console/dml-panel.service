@@ -1,0 +1,19 @@
+[Unit]
+Description=DAMA-Lite - local kiosk backlight
+After=graphical-session-pre.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/dama-lite/dml-panel
+ExecStopPost=%h/.local/lib/dama-lite/dml-panel --restore
+Restart=on-failure
+RestartSec=12
+WatchdogSec=20
+TimeoutStopSec=3
+TimeoutAbortSec=3
+LimitCORE=0
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

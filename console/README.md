@@ -1,4 +1,4 @@
-# DAMA‑Lite • Console 0.3.2-veille.2
+# DAMA‑Lite • Console 0.3.3-eco.1
 
 ## Veille de l’écran
 
@@ -6,21 +6,47 @@ Après 15 minutes sans interaction, le visage remplace la vue courante. Une cons
 
 Après 4 heures d’inactivité complète, le visage ferme les yeux et ses animations s’arrêtent. Les 15 premières minutes font partie des 4 heures. Une activité, une préparation, un transfert en attente, une alerte ou une perte de liaison empêchent cette veille et remettent à zéro le délai de 4 heures. Les actualisations automatiques ne sont pas des interactions. Les délais repartent à l’ouverture du kiosque.
 
-**La veille est visuelle.** Elle ne coupe ni ne réactive la chauffe. L’état indiqué provient du contrôleur. Le témoin signale que la chauffe est activée ou désactivée, sans indiquer la puissance instantanée.
+**La veille agit uniquement sur l’affichage.** Le visage endormi ne présente aucune mention de chauffe. Après deux confirmations, le rétroéclairage passe au maximum à 16 sur 255. Il s’éteint 30 secondes après le premier signal de veille. Le tactile, les alertes et les services de la machine restent actifs. Un contact restaure la luminosité précédente. La chauffe conserve son état et sa commande manuelle. L’écran noir ne donne aucune indication sur la température ou l’alimentation de la machine.
 
 Le bandeau et le visage utilisent la même interprétation du dernier relevé. Une mesure périmée ou manquante pendant la chauffe, un défaut ou un désaccord entre les indicateurs empêche la veille visuelle. Une caméra occupée suffit à signaler une activité, même si la liste des dossiers est vide. En cas de perte de liaison ou après un rechargement, l’interface attend un relevé valide et une nouvelle période complète d’inactivité. Elle ne rejoue aucune commande.
 
 Le test hors ligne intercepte les requêtes du navigateur. Il couvre les deux positions du bouton manuel, la commande en attente, les mesures incohérentes, la reprise de liaison et le rechargement du kiosque. Il ne valide ni le relais physique ni les protections matérielles.
 
-![Veille visuelle avec chauffe active, simulation 800 × 480](images/veille-4h.png)
+![Visage avant extinction du rétroéclairage, simulation 800 × 480](images/veille-4h.png)
 
-Le paquet contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.2-veille.1 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
+Le paquet KYROS signé contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.2-veille.2 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
 
 ```sh
 python3 build_idle.py dist work
 cp kiosk-test.cjs test-idle.cjs work/
 (cd work && node kiosk-test.cjs --idle --review --category && node test-idle.cjs)
 ```
+
+### Rétroéclairage du kiosque
+
+Sur le Pi 4 équipé de l’écran DSI, le module Rust `dml-panel` s’exécute dans la session Wayland de l’utilisateur. Le prérequis matériel est le rétroéclairage `10-0045` sur 255 niveaux avec accès en écriture pour cet utilisateur. Le module utilise la bibliothèque standard de Rust 1.63 et le protocole Wayland `zwlr_foreign_toplevel_manager_v1` de labwc. Il n’ouvre aucun port, ne lit aucun périphérique d’entrée et ne reçoit aucune donnée de dossier.
+
+Le navigateur reste seul responsable des délais de 15 minutes et de 4 heures. En veille profonde, une réponse valide du serveur permet de changer le titre du kiosque toutes les 4 secondes au plus. Le module vérifie que la seule fenêtre active est Chromium et attend deux marqueurs successifs différents. Il rétablit l’éclairage dès la disparition du marqueur, le changement de fenêtre ou après 10 secondes sans renouvellement. Ce mécanisme évite de laisser un écran éteint si le navigateur se fige. Sans module ou avec un autre compositeur, le visage reste simplement immobile.
+
+La luminosité précédente est conservée dans le répertoire temporaire de session avant toute diminution. Le service utilisateur restaure cette valeur à l’arrêt et au démarrage. Si le système démarre à zéro sans valeur mémorisée, il revient à 255. Un contrôle de fonctionnement par systemd couvre aussi le blocage du module lui-même.
+
+Pour une première installation, vérifier l’absence de tâche et l’identité de l’écran avant de procéder depuis le répertoire `console`. Le serveur principal et le Pi restent en marche.
+
+```sh
+set -eu
+test "$(cat /sys/class/backlight/10-0045/max_brightness)" = 255
+test -w /sys/class/backlight/10-0045/brightness
+rustc --edition=2021 --test panel.rs -o panel-tests
+./panel-tests
+rustc --edition=2021 -C opt-level=s -C strip=symbols panel.rs -o dml-panel
+install -Dm755 dml-panel "$HOME/.local/lib/dama-lite/dml-panel"
+install -Dm644 dml-panel.service "$HOME/.config/systemd/user/dml-panel.service"
+systemctl --user daemon-reload
+systemctl --user enable --now dml-panel.service
+systemctl --user is-active dml-panel.service
+```
+
+Le paquet d’interface est qualifié et installé séparément par KYROS Admin. Vérifier de nouveau l’absence de tâche et de saisie avant de recharger uniquement le kiosque. Pour désactiver l’extinction, exécuter `systemctl --user disable --now dml-panel.service` puis vérifier `actual_brightness` dans le même répertoire de rétroéclairage. Le visage et le réveil restent utilisables. Si nécessaire, restaurer le paquet signé précédent suivant la procédure de retour arrière.
 
 ## Première livraison de la console
 
@@ -191,6 +217,7 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.3-eco.1** - Visage de veille sans texte, extinction du rétroéclairage DSI et restauration au réveil. Empreinte du paquet d’interface `aedda8f0d3c3a107044f2618aea52db6ff31429b017bc015dfc16302b388cc91`.
 - **0.3.2-veille.2** - Affichage unifié des états, relevés contradictoires et reprise après déconnexion. Empreinte du paquet d’interface `4f31de171aee3e395505f01522d9914c2dbd453fbd7080d0c073f469767f27c9`.
 - **0.3.2-veille.1** - Retour au visage après 15 minutes, veille visuelle après 4 heures et réveil en un appui. Empreinte du paquet d’interface `feaa45bd1a408c1e7e3c82cb2c3b1ad2a221b58b896c112de363b96a4bc28e3c`.
 - **0.3.1-categorie.2** - Listes défilantes et indication de perte de connexion. Empreinte du paquet d'interface `db24d51deb41e23fe83cfeb66bf83794e238fa6baae9f0eed83d5d981eae9f77`.

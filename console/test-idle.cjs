@@ -42,6 +42,16 @@ const makeStatus=()=>({
   const jump=async(ms)=>{await page.clock.fastForward(ms);await page.waitForTimeout(100)};
   const tick=()=>jump(1500);
   const wake=async()=>{await tap(".dml-veil");await hidden(".dml-veil")};
+  const marker=/^DAMA Lite · Veille [01]$/;
+  const sleeping=async()=>{
+    assert.equal(await page.locator(".dml-power-state").count(),0);
+    assert.equal(await first(".dml-veil").getAttribute("aria-label"),"Réveiller DAMA Lite");
+    const title=await page.title();
+    assert.match(title,marker);
+    await tick();assert.equal(await page.title(),title);
+    await jump(4500);assert.match(await page.title(),marker);
+    assert.notEqual(await page.title(),title);
+  };
   const cover=async(sel)=>{
     await visible(sel);
     const count=writes.length;
@@ -85,11 +95,20 @@ const makeStatus=()=>({
     await jump(FACE);await visible(".dml-veil:not(.deep)");
     await snap("face-idle");
     await page.keyboard.press("Enter");await visible(".dml-grid");
-    step="total";await jump(DEEP-6000);await visible(".dml-veil:not(.deep)");
+    step="touch-only display";
+    await page.evaluate(()=>Object.defineProperty(document,"hasFocus",{value:()=>false,configurable:true}));
+    await jump(DEEP-6000);await visible(".dml-veil:not(.deep)");
+    assert.doesNotMatch(await page.title(),marker);
     await jump(9000);await tick();await visible(".dml-veil.deep");
-    assert.equal(await first(".dml-power-state").innerText(),"Chauffe active");
+    await sleeping();
     assert.equal(await first(".dml-veil").evaluate(el=>el.getAnimations({subtree:true}).length),0);
     await snap("face-sleep");
+    await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+    assert.doesNotMatch(await page.title(),marker);
+    await tick();assert.match(await page.title(),marker);
+    await page.mouse.down();assert.doesNotMatch(await page.title(),marker);
+    await page.mouse.up();await hidden(".dml-veil");
+    await jump(DEEP+3000);await tick();await visible(".dml-veil.deep");
     await wake();await visible(".dml-grid");await tick();await hidden(".dml-veil");
     await jump(FACE-8000);await visible(".dml-grid");
     console.log("PASS repeat activity, 4 h from last input, no animation, one-touch wake");
@@ -105,8 +124,9 @@ const makeStatus=()=>({
     state.kit_preparations=[];state.thermal.heating_enabled=false;state.heat_test.active=false;
     await tick();await jump(DEEP-6000);await hidden(".dml-rest.deep");
     await jump(8000);await tick();await visible(".dml-rest.deep");
-    assert.equal(await first(".dml-power-state").innerText(),"Chauffe coupée");
+    await sleeping();
     step="alarms";state.thermal.fault="TEST";await tick();
+    assert.doesNotMatch(await page.title(),marker);
     await visible(".warning-strip.critical");await visible(".dml-rest.alert:not(.deep)");
     state.thermal.fault=null;await tick();disconnected=true;
     for(let i=0;i<5;i++)await tick();
@@ -151,7 +171,7 @@ const makeStatus=()=>({
     await page.reload();await jump(6000);await visible(".dml-rest:not(.deep)");
     await wake();await header("CHAUFFE OFF");assert(await first(".heat-button").isEnabled());
     await sleepWindow();await visible(".dml-rest.deep");
-    assert.equal(await first(".dml-power-state").innerText(),"Chauffe coupée");
+    await sleeping();
     await wake();await header("CHAUFFE OFF");
     step="service unavailable on boot";disconnected=true;
     await page.reload();await jump(6000);await visible(".dml-link");await sleepWindow();

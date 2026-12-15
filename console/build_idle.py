@@ -1,4 +1,4 @@
-"""Update the read-only status presentation in the signed veille.1 kiosk."""
+"""Build display-only standby on top of the signed veille.2 kiosk."""
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -7,9 +7,9 @@ from build_category import edit, local, PIN
 from build_lists import name
 
 PINS = {
-    "index.html": "3e754fb235a66e0796e7772464651e281fbd37e6134f3d7895c4d2f7931b588d",
+    "index.html": "059c0201c7a8b51f79138d3538391bf36dc5166c936d4f3d0fdfe87fa9e26bec",
     "damocles-logo.svg": PIN["damocles-logo.svg"],
-    "js": "9d37790c8b04525d7db950eac9f9bff1a527e423ab171c43509c5dfc1d3c1ae9",
+    "js": "813c12c543ab1db106cf5c8b143752344a5c47e26017c0dce8e0eac7c37a787f",
     "css": "d242f7083a05c4449f181c376324667823cf78920f8dcbee40bd10442cad5429",
 }
 
@@ -21,27 +21,22 @@ def adapt(js):
 
     manual = span('"aria-label":s?.heat_test?.active?', 'children:[i.jsx(pf,')
     hook = span("// Timers are intentionally independent", "  function duration(ts)")
-    mood = span("    const alert = !online || status?.thermal.fault", "    React.useEffect(")
-    indicator = span("      const enabled=status?.thermal?.heating_enabled;", '      return h("button"')
-    caption = span("s?.heat_test?.request_pending?s.heat_test.pending_action", "})]})")
+    indicator = span(',ui.deep ? h("span",{', ');\n    }\n    return h("div", {className:"dml-grid"')
     changed = edit(js,
         (hook, local("idle.js")+"\n"),
-        (mood, "    const mood=ui.mood;\n"),
-        (indicator, "      const {enabled,label}=ui.heat;\n"),
-        ('function up(){const[s,T]', 'function up(){const [pollOK,reportPoll]=A.useState(false);const[s,T]'),
-        ('ul.current=0,T(h),o(!0);','ul.current=0,reportPoll(true),T(h),o(!0);'),
-        ('catch{ul.current+=1,ul.current>=np', 'catch{reportPoll(false),ul.current+=1,ul.current>=np'),
-        ('useConsole(S,!!(W||Ue),E,s,b,', 'useConsole(S,!!(W||Ue),E,s,b&&pollOK,'),
-        ('s?.thermal.cpu_warning&&i.jsxs("div"', 'desk.heat.notice&&i.jsx("div",{role:"alert",'
-         'className:"warning-strip critical dml-telemetry",children:desk.heat.notice}),'
-         's?.thermal.cpu_warning&&i.jsxs("div"'),
-        ('"reading heat-button "+(s?.heat_test?.active?"heat-active":s?.thermal.ready?"ok":"warm")',
-         '"reading heat-button "+(desk.heat.enabled===true?"heat-active":desk.heat.enabled===false?"warm":"")'),
-        ('_f(s?.thermal.temperature_c??null)', '_f(desk.heat.notice||!pollOK?null:s?.thermal.temperature_c??null)'),
-        (caption, "desk.heat.caption"))
+        ("      const {enabled,label}=ui.heat;\n", ""),
+        ('"Réveiller DAMA Lite. "+label', '"Réveiller DAMA Lite"'),
+        (indicator, ""))
     if changed.count(manual)!=1 or changed.count("onClick:")!=js.count("onClick:"):
         raise ValueError("Unexpected change to the existing manual controls")
     return changed
+
+
+def style(css):
+    start = ".machine-root.dml-sleep > :is("
+    end = ".dml-rest.deep * { animation:none !important; }"
+    old = css[css.index(start):css.index(end)+len(end)]
+    return edit(css, (old, local("idle.css").strip()))
 
 
 def prepare(root, out):
@@ -53,7 +48,7 @@ def prepare(root, out):
 
     html = load("index.html")
     payload = {"damocles-logo.svg":load("damocles-logo.svg")}
-    for kind, body in (("js",adapt(load("js"))), ("css",load("css"))):
+    for kind, body in (("js",adapt(load("js"))), ("css",style(load("css")))):
         path = name(kind,sha256(body.encode()).hexdigest())
         html = edit(html, (name(kind, PINS[kind]),path))
         payload[path] = body
