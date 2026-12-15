@@ -1,52 +1,55 @@
-# DAMA‑Lite • Console 0.3.3-eco.1
+# DAMA‑Lite • Console 0.3.4-energie.1
 
-## Veille de l’écran
+## Gestion de la veille
 
-Après 15 minutes sans interaction, le visage remplace la vue courante. Une consultation simple revient à la grille au réveil. Un formulaire, les réglages, un clavier ou une confirmation gardent leur état. Le premier appui réveille l’écran sans valider le contenu masqué. Les alertes restent visibles et les écrans d’extinction restent prioritaires.
+Après 15 minutes sans interaction, le visage remplace la vue courante. Une consultation simple revient à la grille au réveil. Un formulaire, les réglages, un clavier ou une confirmation gardent leur état. Le premier appui réveille l’écran sans valider le contenu masqué.
 
-Après 4 heures d’inactivité complète, le visage ferme les yeux et ses animations s’arrêtent. Les 15 premières minutes font partie des 4 heures. Une activité, une préparation, un transfert en attente, une alerte ou une perte de liaison empêchent cette veille et remettent à zéro le délai de 4 heures. Les actualisations automatiques ne sont pas des interactions. Les délais repartent à l’ouverture du kiosque.
+Après 4 heures d’inactivité complète, le service demande l’arrêt de la chauffe par le même propriétaire que le bouton manuel. Le visage passe en veille profonde seulement après confirmation de l’état OFF. Le rétroéclairage diminue puis s’éteint après 30 secondes. Le premier contact demande la reprise avec la consigne habituelle. L’interface montre la transition puis l’état confirmé par le contrôleur.
 
-**La veille agit uniquement sur l’affichage.** Le visage endormi ne présente aucune mention de chauffe. Après deux confirmations, le rétroéclairage passe au maximum à 16 sur 255. Il s’éteint 30 secondes après le premier signal de veille. Le tactile, les alertes et les services de la machine restent actifs. Un contact restaure la luminosité précédente. La chauffe conserve son état et sa commande manuelle. L’écran noir ne donne aucune indication sur la température ou l’alimentation de la machine.
+Une acquisition, une réservation de test, une photo en attente ou en cours, une préparation, un transfert en attente, une alerte ou une perte de liaison empêchent l’arrêt automatique. Le délai complet repart après la fin de ces situations. La lecture de statut et les animations ne comptent pas comme activité utilisateur.
 
-Le bandeau et le visage utilisent la même interprétation du dernier relevé. Une mesure périmée ou manquante pendant la chauffe, un défaut ou un désaccord entre les indicateurs empêche la veille visuelle. Une caméra occupée suffit à signaler une activité, même si la liste des dossiers est vide. En cas de perte de liaison ou après un rechargement, l’interface attend un relevé valide et une nouvelle période complète d’inactivité. Elle ne rejoue aucune commande.
+La surveillance des sondes reste active pendant la veille. Le réveil réutilise le précontrôle de `HeatTestPanel.start`, sans modifier les seuils, l’hystérésis, le refroidissement, le contrôleur GPIO ou les protections indépendantes. Un refus est affiché et aucune reprise en boucle n’est effectuée. La commande manuelle OFF annule une reprise en attente. Un arrêt manuel reste respecté pendant l’utilisation, puis le cycle de veille habituel s’applique.
 
-Le test hors ligne intercepte les requêtes du navigateur. Il couvre les deux positions du bouton manuel, la commande en attente, les mesures incohérentes, la reprise de liaison et le rechargement du kiosque. Il ne valide ni le relais physique ni les protections matérielles.
+Le fichier local `energy-state.json` conserve uniquement l’intention de veille. Il est écrit atomiquement lors d’une transition. Au redémarrage, une veille mémorisée inhibe le démarrage du service de chauffe avant toute création du relais. Un fichier illisible inhibe également ce démarrage. Un appui ou la commande manuelle permet une nouvelle demande après les contrôles habituels. Le fichier ne contient aucune donnée d’analyse.
+
+Le service possède le délai de 4 heures et la décision de chauffe. Le navigateur conserve seulement le délai de présentation de 15 minutes et transmet les interactions réelles. Sa présence est renouvelée toutes les 15 secondes. Une interruption de plus de 45 secondes invalide la période d’inactivité complète. Un rechargement du navigateur ne réactive jamais la chauffe à lui seul.
 
 ![Visage avant extinction du rétroéclairage, simulation 800 × 480](images/veille-4h.png)
 
-Le paquet KYROS signé contient uniquement les ressources d’interface. Pour le reconstruire, utiliser le dossier `dist` de la version 0.3.2-veille.2 et une sortie vide. Les tests emploient Chrome, Playwright Core et une horloge simulée.
+## Construction et vérification
+
+Le paquet APPLICATION signé met à jour les propriétaires existants. `energy.py` contient la coordination, appelée sous le verrou du service et celui de l’ordonnanceur. Les commandes matérielles restent dans `HeatTestPanel` et dans le service de chauffe existant. `build_energy.py` vérifie les empreintes des fichiers de la version 0.3.3-eco.1 puis produit les fichiers définitifs. Il n’est jamais exécuté dans le runtime. Les versions antérieures du constructeur restent disponibles dans l’historique Git.
 
 ```sh
-python3 build_idle.py dist work
+python3 build_energy.py chemin/base-eco.1 work
+python3 test_energy.py work chemin/base-eco.1
 cp kiosk-test.cjs test-idle.cjs work/
-(cd work && node kiosk-test.cjs --idle --review --category && node test-idle.cjs)
+(cd work && node test-idle.cjs && node kiosk-test.cjs --idle --review --category)
 ```
+
+Les 19 tests passent sur Python 3.11 du Pi, avec capteurs, commandes et horloge simulés. Le test HTTP Linux est ignoré sur Windows. Les essais navigateur couvrent le retour au visage, la confirmation OFF, le premier contact, le rechargement en veille, les défauts, la commande manuelle et les écrans de saisie. Les cinq contrôles de l’agent KYROS valident le paquet, le blocage pendant une analyse simulée, le retour arrière, l’installation et la conservation des données.
+
+Le 15 décembre 2026, cinq analyses réelles empêchaient l’activation immédiate. La commande différée utilise exclusivement l’agent KYROS installé. Elle revérifie l’identité, la signature, les fichiers de base et l’absence de travaux. L’agent effectue la sauvegarde, le contrôle final, le redémarrage et la validation avec retour arrière. Le premier démarrage de cette mise à jour est prévu en veille, chauffe OFF, conformément à la demande de l’opérateur. Le cycle thermique réel de réveil reste à vérifier après activation.
+
+`deploy_energy.py` exécute une tentative de maintenance depuis un minuteur utilisateur temporaire. Il attend les analyses et transferts, refuse une autre version préparée et vérifie le nouveau statut après démarrage. Une erreur de transport est réessayée. Une incompatibilité ou l’échec du contrôle de démarrage arrête la tentative. La fenêtre est limitée à sept jours. Le minuteur se désactive à la fin et conserve son résultat dans le répertoire privé de déploiement. Aucune clé de signature ne quitte PC01.
+
+Le constructeur produit aussi `job.json`. Après signature et qualification par KYROS, placer `release.zip`, `manifest.json`, `job.json` et `deploy_energy.py` dans le répertoire privé `~/.local/state/dama-lite/energy-update`. Les fichiers restent en mode 0600. Installer les deux unités `dml-energy-update.service` et `dml-energy-update.timer` dans `~/.config/systemd/user`, vérifier les unités avec `systemd-analyze --user verify`, puis exécuter `systemctl --user daemon-reload` et `systemctl --user enable --now dml-energy-update.timer`. Une première exécution avec `deploy_energy.py REPERTOIRE --check` vérifie le paquet et l’état sans l’installer.
+
+Pour suspendre l’activation différée, arrêter `dml-energy-update.timer` et son service utilisateur. Une mise à jour déjà armée reste gérée par l’agent KYROS. Le retour arrière de l’application conserve les données et rétablit le comportement thermique de la version précédente.
 
 ### Rétroéclairage du kiosque
 
-Sur le Pi 4 équipé de l’écran DSI, le module Rust `dml-panel` s’exécute dans la session Wayland de l’utilisateur. Le prérequis matériel est le rétroéclairage `10-0045` sur 255 niveaux avec accès en écriture pour cet utilisateur. Le module utilise la bibliothèque standard de Rust 1.63 et le protocole Wayland `zwlr_foreign_toplevel_manager_v1` de labwc. Il n’ouvre aucun port, ne lit aucun périphérique d’entrée et ne reçoit aucune donnée de dossier.
+Le module Rust `dml-panel` est inchangé. Sur le Pi 4 équipé de l’écran DSI, il s’exécute dans la session Wayland. Il utilise la bibliothèque standard de Rust 1.63 et le protocole `zwlr_foreign_toplevel_manager_v1` de labwc. Il n’ouvre aucun port et ne reçoit aucune donnée de dossier.
 
-Le navigateur reste seul responsable des délais de 15 minutes et de 4 heures. En veille profonde, une réponse valide du serveur permet de changer le titre du kiosque toutes les 4 secondes au plus. Le module vérifie que la seule fenêtre active est Chromium et attend deux marqueurs successifs différents. Il rétablit l’éclairage dès la disparition du marqueur, le changement de fenêtre ou après 10 secondes sans renouvellement. Ce mécanisme évite de laisser un écran éteint si le navigateur se fige. Sans module ou avec un autre compositeur, le visage reste simplement immobile.
-
-La luminosité précédente est conservée dans le répertoire temporaire de session avant toute diminution. Le service utilisateur restaure cette valeur à l’arrêt et au démarrage. Si le système démarre à zéro sans valeur mémorisée, il revient à 255. Un contrôle de fonctionnement par systemd couvre aussi le blocage du module lui-même.
-
-Pour une première installation, vérifier l’absence de tâche et l’identité de l’écran avant de procéder depuis le répertoire `console`. Le serveur principal et le Pi restent en marche.
+Après deux marqueurs de veille successifs de la fenêtre Chromium active, il règle le rétroéclairage au maximum à 16 sur 255, puis à zéro après 30 secondes. Le tactile reste disponible. La disparition du marqueur, le changement de fenêtre ou dix secondes sans renouvellement restaure la luminosité précédente. Le service utilisateur restaure aussi cette valeur à l’arrêt et au démarrage. Un contrôle de fonctionnement par systemd couvre le blocage du module.
 
 ```sh
-set -eu
-test "$(cat /sys/class/backlight/10-0045/max_brightness)" = 255
-test -w /sys/class/backlight/10-0045/brightness
 rustc --edition=2021 --test panel.rs -o panel-tests
 ./panel-tests
 rustc --edition=2021 -C opt-level=s -C strip=symbols panel.rs -o dml-panel
-install -Dm755 dml-panel "$HOME/.local/lib/dama-lite/dml-panel"
-install -Dm644 dml-panel.service "$HOME/.config/systemd/user/dml-panel.service"
-systemctl --user daemon-reload
-systemctl --user enable --now dml-panel.service
-systemctl --user is-active dml-panel.service
 ```
 
-Le paquet d’interface est qualifié et installé séparément par KYROS Admin. Vérifier de nouveau l’absence de tâche et de saisie avant de recharger uniquement le kiosque. Pour désactiver l’extinction, exécuter `systemctl --user disable --now dml-panel.service` puis vérifier `actual_brightness` dans le même répertoire de rétroéclairage. Le visage et le réveil restent utilisables. Si nécessaire, restaurer le paquet signé précédent suivant la procédure de retour arrière.
+La commande `systemctl --user disable --now dml-panel.service` désactive l’extinction du rétroéclairage. Elle conserve la gestion énergétique du service principal. L’écran noir ne suffit pas à établir l’état thermique réel.
 
 ## Première livraison de la console
 
@@ -217,6 +220,7 @@ L’agent conserve l’ancienne interface et une copie de bascule pour l’appli
 
 ## Historique
 
+- **0.3.4-energie.1** - Arrêt de chauffe après 4 h, réveil par la commande existante, maintien de la veille après redémarrage et priorité aux acquisitions. Paquet `53bb74fc866d3e61ed3ebfeffa80bc0ec5a2ec3643ea51a9b859c3a2319b6ad9`, activation différée pendant les analyses.
 - **0.3.3-eco.1** - Visage de veille sans texte, extinction du rétroéclairage DSI et restauration au réveil. Empreinte du paquet d’interface `aedda8f0d3c3a107044f2618aea52db6ff31429b017bc015dfc16302b388cc91`.
 - **0.3.2-veille.2** - Affichage unifié des états, relevés contradictoires et reprise après déconnexion. Empreinte du paquet d’interface `4f31de171aee3e395505f01522d9914c2dbd453fbd7080d0c073f469767f27c9`.
 - **0.3.2-veille.1** - Retour au visage après 15 minutes, veille visuelle après 4 heures et réveil en un appui. Empreinte du paquet d’interface `feaa45bd1a408c1e7e3c82cb2c3b1ad2a221b58b896c112de363b96a4bc28e3c`.

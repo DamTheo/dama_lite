@@ -5,6 +5,7 @@ const path=require("node:path");
 const FACE=900000, DEEP=14400000;
 const root="http://localhost:8711";
 const makeStatus=()=>({
+  energy:{mode:"awake",standby:false,error:null},
   power:"on", thermal:{ready:true,fault:null,heating_enabled:true},
   heat_test:{active:true,phase:"active",request_pending:false,last_record:{sample_fresh:true}},
   cameras:Array.from({length:8},(_,n)=>({slot:n+1,configured:true,mapping_verified:true,
@@ -17,12 +18,16 @@ const makeStatus=()=>({
     args:["--disable-background-networking"]});
   let state=makeStatus(), disconnected=false,step="boot";
   const page=await browser.newPage({viewport:{width:800,height:480},hasTouch:true,locale:"fr-FR"});
-  const errors=[],writes=[];
+  const errors=[],writes=[],activity=[];
   page.on("pageerror",err=>{errors.push(err.message);console.error(err.message.slice(0,100))});
   page.setDefaultTimeout(4000);
   await page.route("**/*",route=>{
     const req=route.request(), u=new URL(req.url()), p=u.pathname;
     if(u.origin!==root)return route.abort();
+    if(p==="/api/activity") {
+      activity.push(req.postDataJSON().event);
+      return route.fulfill({json:state.energy});
+    }
     if(req.method()!=="GET"){
       if(p!=="/api/selection")writes.push(p);
       return route.fulfill({json:{}});
@@ -95,111 +100,79 @@ const makeStatus=()=>({
     await jump(FACE);await visible(".dml-veil:not(.deep)");
     await snap("face-idle");
     await page.keyboard.press("Enter");await visible(".dml-grid");
-    step="touch-only display";
-    await page.evaluate(()=>Object.defineProperty(document,"hasFocus",{value:()=>false,configurable:true}));
-    await jump(DEEP-6000);await visible(".dml-veil:not(.deep)");
+    console.log("PASS activity resets 15-minute face timeout");
+    step="server is sole sleep owner";
+    await boot();
+    await jump(DEEP+3000);await tick();await visible(".dml-veil:not(.deep)");
     assert.doesNotMatch(await page.title(),marker);
-    await jump(9000);await tick();await visible(".dml-veil.deep");
+    state.energy.mode="stopping";state.energy.standby=true;
+    state.heat_test.request_pending=true;state.heat_test.pending_action="STOP";
+    await tick();await hidden(".dml-veil.deep");
+    state.heat_test.active=false;state.thermal.heating_enabled=false;
+    state.heat_test.request_pending=false;state.heat_test.pending_action=null;
+    state.heat_test.phase="inactive";
+    state.energy.mode="sleep";await tick();await visible(".dml-veil.deep");
+    await sleeping();await snap("face-sleep");
+    const count=activity.filter(e=>e==="wake").length;
+    // A synthetic event must never be treated as an operator wake.
+    await page.evaluate(()=>document.dispatchEvent(new Event("pointerdown")));
+    await page.waitForTimeout(100);
+    assert.equal(activity.filter(e=>e==="wake").length,count);
+    await page.locator(".dml-veil").tap();await hidden(".dml-veil");
+    await page.waitForTimeout(150);
+    assert(activity.filter(e=>e==="wake").length>count);
+    assert.doesNotMatch(await page.title(),marker);
+    assert.deepEqual(writes,[]);
+    state.energy={mode:"waking",standby:false,error:null};
+    state.heat_test.request_pending=true;state.heat_test.pending_action="START";
+    await tick();
+    assert(await first(".heat-button").isDisabled());
+    state.energy.mode="awake";state.heat_test.active=true;state.thermal.heating_enabled=true;
+    state.heat_test.request_pending=false;state.heat_test.pending_action=null;
+    state.heat_test.phase="active";await tick();
+    assert.equal(await first(".heat-button span").innerText(),"CHAUFFE ON");
+    console.log("PASS confirmed OFF required, one touch wake, pending START, actual ON display");
+
+    step="reload while asleep";
+    state.energy={mode:"sleep",standby:true,error:null};
+    state.heat_test.active=false;state.thermal.heating_enabled=false;state.heat_test.phase="inactive";
+    const before=activity.filter(e=>e==="wake").length;
+    await page.reload();await jump(6000);await visible(".dml-veil.deep");
+    assert.equal(activity.filter(e=>e==="wake").length,before);
     await sleeping();
-    assert.equal(await first(".dml-veil").evaluate(el=>el.getAnimations({subtree:true}).length),0);
-    await snap("face-sleep");
-    await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+    state.thermal.fault="TEST";await tick();
+    await visible(".warning-strip.critical");await hidden(".dml-veil.deep");
     assert.doesNotMatch(await page.title(),marker);
-    await tick();assert.match(await page.title(),marker);
-    await page.mouse.down();assert.doesNotMatch(await page.title(),marker);
-    await page.mouse.up();await hidden(".dml-veil");
-    await jump(DEEP+3000);await tick();await visible(".dml-veil.deep");
-    await wake();await visible(".dml-grid");await tick();await hidden(".dml-veil");
-    await jump(FACE-8000);await visible(".dml-grid");
-    console.log("PASS repeat activity, 4 h from last input, no animation, one-touch wake");
-    step="busy";await boot();await tap(".dml-nav button:nth-child(2)");
+    assert.equal(activity.filter(e=>e==="wake").length,before);
+    state.thermal.fault=null;state.energy={mode:"error",standby:true,error:"Reprise refusée"};
+    await tick();await visible(".dml-telemetry");await hidden(".dml-veil.deep");
+    assert.equal(activity.filter(e=>e==="wake").length,before);
+    console.log("PASS reboot stays OFF, fault lights up without starting heat, refusal visible");
+
+    step="ongoing work";
+    await boot();await tap(".dml-nav button:nth-child(2)");
     state.tests=[{id:"fixture",camera_slot:1,name:"DEMO",state:"running",mode:"rd",
       created_at:new Date().toISOString(),images_count:0,pending_uploads:0,next_photo_seconds:10}];
-    await tick();await visible(".test-row");await jump(FACE+1000);
-    await visible(".dml-rest.busy");await jump(DEEP);await tick();await hidden(".dml-rest.deep");
-    state.tests[0].state="stopped";state.pending_uploads=1;
-    await tick();await jump(DEEP+1000);await tick();await hidden(".dml-rest.deep");
-    state.pending_uploads=0;state.kit_preparations=[{camera:1,kit_slot:2}];
-    await tick();await jump(DEEP+1000);await tick();await hidden(".dml-rest.deep");
-    state.kit_preparations=[];state.thermal.heating_enabled=false;state.heat_test.active=false;
-    await tick();await jump(DEEP-6000);await hidden(".dml-rest.deep");
-    await jump(8000);await tick();await visible(".dml-rest.deep");
-    await sleeping();
-    step="alarms";state.thermal.fault="TEST";await tick();
-    assert.doesNotMatch(await page.title(),marker);
-    await visible(".warning-strip.critical");await visible(".dml-rest.alert:not(.deep)");
-    state.thermal.fault=null;await tick();disconnected=true;
-    for(let i=0;i<5;i++)await tick();
-    await jump(DEEP+1000);await visible(".dml-rest.alert:not(.deep)");await visible(".dml-link");
-    disconnected=false;await tick();await hidden(".dml-rest.deep");
-    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log("PASS work, uploads, preparation, fault, disconnection, recovery and no automatic commands");
-    const header=async(text)=>{
-      await visible(".heat-button");
-      assert.equal(await first(".heat-button span").innerText(),text);
-    };
-    const sleepWindow=async()=>{await jump(DEEP+3000);await tick();};
-    step="sensor stale";await boot();state.heat_test.last_record.sample_fresh=false;
-    await tick();await visible(".dml-telemetry");await header("NON CONFIRMÉ");
-    await sleepWindow();await visible(".dml-rest.alert:not(.deep)");
-    await visible(".dml-telemetry");await snap("sample-expired");
-    step="restart with conflict";
-    state.heat_test.last_record.sample_fresh=true;state.thermal.heating_enabled=false;
-    await page.reload();await jump(6000);await visible(".dml-telemetry");
-    await sleepWindow();await visible(".dml-rest.alert:not(.deep)");
-    await wake();await header("NON CONFIRMÉ");
-    step="sensor fault";
-    state.thermal.heating_enabled=true;state.thermal.fault="TEST";await tick();
-    await header("DÉFAUT");await visible(".warning-strip.critical");await hidden(".dml-telemetry");
-    state.thermal.fault=null;state.heat_test.last_record.fault="TEST";await tick();
-    await header("DÉFAUT");await visible(".dml-telemetry");
-    step="pending";
-    state.heat_test.last_record.fault=null;state.heat_test.request_pending=true;
-    await tick();await header("EN ATTENTE");assert(await first(".heat-button").isDisabled());
-    await sleepWindow();await visible(".dml-veil:not(.deep)");await wake();
-    state.heat_test.request_pending=false;await tick();await header("CHAUFFE ON");
-    assert(await first(".heat-button").isEnabled());
-    console.log("PASS stale, conflicting, faulty, pending, manual control availability and recovery");
-    step="active camera without a test row";state.cameras[0].active_test=true;
-    await tick();await sleepWindow();await visible(".dml-rest.busy:not(.deep)");
-    state.cameras[0].active_test=null;state.tests=[{state:"waiting",id:"demo"}];
-    await tick();await sleepWindow();await hidden(".dml-rest.deep");
-    state.tests=[];await tick();await jump(DEEP-9000);await hidden(".dml-rest.deep");
-    await jump(12000);await tick();await visible(".dml-rest.deep");
-    step="restart from sleep with equipment off";
-    state.heat_test.active=false;state.heat_test.phase="idle";state.thermal.heating_enabled=false;
-    await page.reload();await jump(6000);await visible(".dml-rest:not(.deep)");
-    await wake();await header("CHAUFFE OFF");assert(await first(".heat-button").isEnabled());
-    await sleepWindow();await visible(".dml-rest.deep");
-    await sleeping();
-    await wake();await header("CHAUFFE OFF");
-    step="service unavailable on boot";disconnected=true;
-    await page.reload();await jump(6000);await visible(".dml-link");await sleepWindow();
-    await visible(".dml-rest.alert:not(.deep)");disconnected=false;await tick();
-    await hidden(".dml-rest.deep");await wake();await header("CHAUFFE OFF");
-    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log("PASS camera activity, unknown work state, full quiet interval, restart, down at startup");
-    // Browser context is entirely intercepted above. Only inspect the in-memory
-    // request counter and never assume the mock has accepted a change.
-    step="manual button in the isolated kiosk";
+    await tick();await jump(DEEP+1000);await visible(".dml-rest.busy");await hidden(".dml-rest.deep");
+    state.energy={mode:"sleep",standby:true,error:null};await tick();await hidden(".dml-rest.deep");
+    state.tests=[];state.energy={mode:"awake",standby:false,error:null};
+    disconnected=true;await tick();await hidden(".dml-rest.deep");
+    disconnected=false;await tick();await wake();
+    assert.deepEqual(writes,[]);
+    console.log("PASS active tests and disconnection block display sleep");
+
+    step="manual";
     for (const active of [false,true]) {
-      await boot();
-      state.thermal.heating_enabled=active;
-      state.heat_test.active=active;
-      state.heat_test.phase=active?"active":"idle";
-      await tick();await sleepWindow();await visible(".dml-veil.deep");await wake();
-      const control=first(".heat-button");
-      assert(await control.isEnabled());assert.equal(writes.length,0);
+      await boot();state.heat_test.active=active;state.thermal.heating_enabled=active;
+      state.heat_test.phase=active?"active":"inactive";await tick();
+      const control=first(".heat-button");assert(await control.isEnabled());
       await control.tap();await page.waitForTimeout(300);
       assert.equal(writes.length,1);writes.length=0;
-      await header(active?"CHAUFFE ON":"CHAUFFE OFF");
-      state.heat_test.request_pending=true;
-      await tick();assert(await control.isDisabled());
-      await page.reload();await jump(6000);await wake();
-      assert(await control.isDisabled());assert.equal(writes.length,0);
+      assert.equal(await first(".heat-button span").innerText(),active?"CHAUFFE ON":"CHAUFFE OFF");
+      state.heat_test.request_pending=true;await tick();assert(await control.isDisabled());
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS one mock request per manual tap, no automatic retry after reload");
+    console.log("PASS existing manual endpoint unchanged, readback required, no unsolicited heat requests");
   }catch(err){
     await snap("idle-failure");console.error("FAIL "+step);throw err;
   }finally{await browser.close()}

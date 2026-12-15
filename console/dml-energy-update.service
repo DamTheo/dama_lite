@@ -1,0 +1,10 @@
+[Unit]
+Description=DAMA-Lite - signed energy update when idle
+ConditionPathExists=!%h/.local/state/dama-lite/energy-update/result.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/state/dama-lite/energy-update
+ExecStart=/usr/bin/python3 -I -B %h/.local/state/dama-lite/energy-update/deploy_energy.py %h/.local/state/dama-lite/energy-update
+TimeoutStartSec=120
+UMask=0077

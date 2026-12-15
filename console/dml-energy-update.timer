@@ -1,0 +1,11 @@
+[Unit]
+Description=DAMA-Lite - wait for completion of work before signed update
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+AccuracySec=5
+Unit=dml-energy-update.service
+
+[Install]
+WantedBy=timers.target

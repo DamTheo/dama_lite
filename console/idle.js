@@ -1,10 +1,11 @@
 // Timers are intentionally independent of navigation, polling and animations.
   const FACE_MS = 15 * 60 * 1000;
-  const SLEEP_MS = 4 * 60 * 60 * 1000;
+
 
   // Read-only presentation. Never infer a change from a button press or elapsed time.
   function thermalDisplay(status, online) {
     const t=status?.thermal, h=status?.heat_test;
+    if (status?.energy?.error) return {caption:"À VÉRIFIER",notice:status.energy.error};
     if (!online || !status) return {caption:"INDISPONIBLE"};
     if (t?.fault || h?.transition_error || h?.phase==="failed")
       return {caption:"DÉFAUT"};
@@ -46,6 +47,33 @@
     };
   }
 
+  // A single request at a time. Only trusted input renews user inactivity.
+  // Status polls keep the connection alive but never wake the heater.
+  function activitySignal() {
+    let flight=false, queued=null, sent=-Infinity, inputAt=-Infinity;
+    const rank={poll:0,input:1,wake:2};
+    async function flush() {
+      if (flight || !queued) return;
+      const event=queued;
+      queued=null;flight=true;
+      try {
+        await fetch("/api/activity",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({event}),signal:AbortSignal.timeout(6000)
+        });
+      } catch {} finally { flight=false;flush(); }
+    }
+    return function(event) {
+      const now=performance.now();
+      if (event==="poll" && (document.hidden || now-sent<15000)) return;
+      if (event==="input" && now-inputAt<1000) return;
+      if (event==="input") inputAt=now;
+      sent=now;
+      if (!queued || rank[event]>rank[queued]) queued=event;
+      flush();
+    };
+  }
+
   function screenState(status, online, busy) {
     const heat=thermalDisplay(status,online);
     const cameras=status?.cameras, tests=status?.tests;
@@ -69,10 +97,10 @@
     const [stage, show] = React.useState("boot");
     const [history, setHistory] = React.useState(false);
     const safe = screen==="home" || screen==="tests";
-    const clock = React.useRef({last:performance.now(), quiet:null, reset:null, observed:null});
+    const clock = React.useRef({last:performance.now(), reset:null, observed:null});
     const latest = React.useRef(null);
     const {heat,mood,idle} = screenState(status,online,busy);
-    const deep = stage==="deep" && idle && !interrupt;
+    const deep = status?.energy?.mode==="sleep" && stage!=="open" && idle && !interrupt;
     const resting = !interrupt && (stage==="face" || stage==="deep" ||
       (stage==="boot" && !preserve && !status?.kit_preparations?.length && !status?.ui_selected_camera));
 
@@ -80,24 +108,15 @@
       latest.current = {screen, busy, preserve, interrupt};
       const time = clock.current;
       time.display ??= displaySignal();
+      time.signal ??= activitySignal();
+      latest.current.energy=status?.energy;
       const newReading = status!==time.observed;
       time.observed=status;
       if (!deep) time.display.release();
-      if (!idle || interrupt) {
-        time.quiet = null;
-        if (stage==="deep") show("face");
-      } else {
-        const now = performance.now();
-        if (time.quiet===null) time.quiet=now;
-        // Enter the second stage only on an up-to-date, successful status poll.
-        // In particular, never infer an idle machine from a silent connection.
-        if (newReading && resting && now-Math.max(time.last,time.quiet)>=SLEEP_MS) {
-          if (!deep) show("deep");
-          else time.display.renew(now);
-        }
-      }
+      if (newReading && status?.energy && online) time.signal("poll");
+      if (deep && newReading) time.display.renew(performance.now());
       if (stage==="boot" && !resting) show("open");
-    }, [screen, busy, preserve, interrupt, idle, status, stage, resting, deep]);
+    }, [screen, busy, preserve, interrupt, idle, status, stage, resting, deep, online]);
 
     React.useEffect(()=>{
       const time=clock.current;
@@ -127,8 +146,16 @@
         arm();
       }
       function input(e) {
+        if (!e.isTrusted) return;
         if (e.type==="pointermove" && !e.buttons && !e.movementX && !e.movementY) return;
         reset();
+        if (latest.current.energy) {
+          // The server may have entered standby since the last status poll.
+          // A real press is a wake-capable event even when the displayed state
+          // was awake. The owner ignores it when standby is not requested.
+          const wake=["pointerdown","click","keydown"].includes(e.type);
+          time.signal(wake?"wake":"input");
+        }
         if (e.type==="keydown" && (e.key==="Enter" || e.key===" ") && !e.repeat &&
             document.querySelector(".dml-veil")) {
           e.preventDefault();
