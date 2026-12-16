@@ -16,6 +16,24 @@ def status():
                 pending_uploads=0, kit_preparations=[])
 
 
+class Kiosk(unittest.TestCase):
+    def test_normal_and_recovery_launch(self):
+        for origin in (b"http://127.0.0.1:8765", b"http://127.0.0.1:8766"):
+            for suffix in (b"",b"/"):
+                for sep in (b"\0",b" "):
+                    argv = sep.join([b"chromium",b"--kiosk",b"--disable-sync",origin+suffix])
+                    self.assertTrue(ui.kiosk_arguments(argv+b"\0"))
+
+    def test_ignore_unrelated_windows_and_helpers(self):
+        for argv in [b"chromium http://127.0.0.1:8765",
+                     b"chromium --kiosk --type=renderer http://127.0.0.1:8766/",
+                     b"chromium --kiosk http://127.0.0.1:8766/admin",
+                     b"chromium --kiosk http://127.0.0.1:87650/",
+                     b"chromium --kiosk http://127.0.0.1:8765/ http://example.invalid",
+                     b"chromium --kiosk https://example.invalid/"]:
+            self.assertFalse(ui.kiosk_arguments(argv))
+
+
 class Delivery(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()

@@ -64,14 +64,24 @@ def ready(state, version, digest):
             and not state.get("preparee") and not state.get("echec"))
 
 
+def kiosk_arguments(raw):
+    # Chromium can rewrite argv as one space-separated process title. Its
+    # startup URL stays on the command line even after the recovery page
+    # redirects to the main application. Accept only the two local roots.
+    args = raw.replace(b"\0",b" ").split()
+    targets = [a for a in args if b"://" in a]
+    return (b"--kiosk" in args and not any(a.startswith(b"--type=") for a in args)
+            and len(targets) == 1
+            and targets[0].removesuffix(b"/") in (ORIGIN.encode(), b"http://127.0.0.1:8766"))
+
+
 def kiosk():
     found = []
     for path in Path("/proc").glob("[0-9]*/cmdline"):
         try:
             if path.stat().st_uid != os.getuid() or (path.parent/"comm").read_text().strip() != "chromium":
                 continue
-            args = path.read_bytes().replace(b"\0",b" ").split()
-            if b"--kiosk" in args and ORIGIN.encode() in args and not any(a.startswith(b"--type=") for a in args):
+            if kiosk_arguments(path.read_bytes()):
                 found.append(int(path.parent.name))
         except OSError:
             continue
