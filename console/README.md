@@ -1,4 +1,10 @@
-# DAMA‑Lite • Console 0.3.5-tactile.1
+# DAMA‑Lite • Console 0.3.6-duree.1
+
+## Durée par acquisition
+
+Chaque préparation propose 8 h par défaut. Les grands boutons − et + changent la durée d’une heure. La valeur minimale est 1 h et la limite de saisie est 9999 h. Le choix est enregistré dans SQLite pour chaque acquisition, plaques et kits compris. Le compte à rebours, le pourcentage et l’arrêt automatique utilisent cette valeur. Les acquisitions antérieures conservent 8 h après la migration additive. Une nouvelle préparation réinitialise le sélecteur.
+
+`build_duration.py` vérifie les empreintes des fichiers 0.3.5-tactile.1 avant la construction du paquet APPLICATION signé. `test_duration.py` vérifie la migration, la persistance, les entrées invalides et les échéances. `kiosk-test.cjs --idle --category --review --duration` vérifie les quatre parcours et les valeurs envoyées au serveur.
 
 ## Utilisation tactile
 

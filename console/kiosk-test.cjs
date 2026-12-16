@@ -7,6 +7,7 @@ const categoryTest=process.argv.includes("--category"), starts=[];
 const review=process.argv.includes("--review");
 const idle=process.argv.includes("--idle");
 const touch=process.argv.includes("--touch") && require("./test-touch.cjs");
+const duration=process.argv.includes("--duration");
 let offline=false;
 const state={power:"on",thermal:{temperature_c:37,cpu_temperature_c:50,ready:true,heating_enabled:true,fault:null},
   heat_test:{active:true,phase:"active",last_record:{sample_fresh:true}},cameras:Array.from({length:8},(_,k)=>({slot:k+1,configured:true,
@@ -72,11 +73,20 @@ if(categoryTest){
      await choice.tap();
    }
    assert.equal(await picker.locator("[aria-pressed=true]").count(),1);
+   if(duration){
+     assert.equal(await page.locator(".duration-control output").innerText(),"8 h");
+     await page.getByRole("button",{name:"Ajouter une heure",exact:true}).tap();
+     assert.equal(await page.locator(".duration-control output").innerText(),"9 h");
+     await page.getByRole("button",{name:"Retirer une heure",exact:true}).tap();
+     const extra=starts.length+1;
+     for(let k=0;k<extra;k++)await page.getByRole("button",{name:"Ajouter une heure",exact:true}).tap();
+     assert.equal(await page.locator(".duration-control output").innerText(),(8+extra)+" h");
+   }
    await snap("categorie-"+category+"-"+format);
    const sent=page.waitForRequest(r=>r.method()==="POST"&&r.url().endsWith("/api/tests"));
    await launch.tap();
    const req=await sent;
-   assert.deepEqual(req.postDataJSON(),{camera:1,name,category,...(format?{mode:"kit",kit_slot:2,kit_population:"unknown"}:{})});
+   assert.deepEqual(req.postDataJSON(),{camera:1,name,category,...(duration?{duration_hours:8+starts.length}:{}),...(format?{mode:"kit",kit_slot:2,kit_population:"unknown"}:{})});
    await page.waitForSelector(".launch",{state:"detached"});
    await go(".dml-nav button:first-child");
    await go(".dml-tile");await page.waitForSelector(".mode-choice");
